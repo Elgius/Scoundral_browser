@@ -4,7 +4,41 @@ import { shopProgress, stockShop } from '../../Frontend/src/cards/economy.ts'
 import { suits, type GameState } from '../../Frontend/src/cards/engine.ts'
 export type { Card, Offer, GameState } from '../../Frontend/src/cards/engine'
 
-export type RunState = GameState & { nextStock?: ReturnType<typeof stockShop> }
+import type { Review } from '../../Frontend/src/cards/review'
+import type { Move } from '../../Frontend/src/cards/engine'
+
+export type RunState = GameState & {
+  nextStock?: ReturnType<typeof stockShop>
+  roomStart?: Review['start']
+  roomStock?: Review['stock']
+  review?: Review
+}
+
+// Whitelist visible fields so a saved room never contains the draw pile
+// or another nested snapshot from the previous round.
+function visible({ hp, weapon, limit, room, bag, drank, round, turn, escapes, actions, gold,
+  shopping, offers = [], deck }: GameState) {
+  return { hp, weapon, limit, room, bag, drank, round, turn, escapes, actions, gold,
+    shopping, offers, remainingCards: deck.length }
+}
+
+export function rememberRoom(previous: RunState, next: RunState, move: Move): RunState {
+  const dealt = next.round !== previous.round
+  const roomStart = dealt ? visible(next) : previous.roomStart ?? visible(previous)
+  // Older checkpoints may have no preselected stock. Keep what the shop
+  // actually offered, even if purchases later remove some of those items.
+  const openedHere = !dealt && !previous.shopping && next.shopping
+  const roomStock = openedHere ? next.offers?.map(({ name, value, price, index, suit }) =>
+    ({ name, value, price, index, suit: suit === 'diamonds' ? 'diamonds' as const : 'hearts' as const }))
+    : dealt ? next.nextStock : previous.roomStock ?? previous.nextStock ?? next.nextStock
+  if (next.hp === 0 && (move.type === 'STRIKE' || move.type === 'PUNCH')) {
+    return { ...next, roomStart: undefined, roomStock: undefined, review: {
+      start: roomStart, stock: roomStock ?? [], before: visible(previous),
+      attack: move.type, cardId: move.cardId,
+    } }
+  }
+  return { ...next, roomStart, roomStock }
+}
 
 export function opening() {
   const initialDeck = suits.flatMap(suit => {
@@ -43,7 +77,7 @@ export function opening() {
 export function publicGame(game: Game) {
   const { roomId, playingDeck, rulesVersion, version, startedAt, expiresAt, score } = game
   const expired = game.status === 'ACTIVE' && expiresAt.getTime() <= Date.now()
-  const { room, deck, round, turn, hp, weapon, limit, bag, drank, escapes, gold, actions, shopping, offers = [], nextStock } =
+  const { deck, turn, escapes, actions, nextStock, review } =
     game.currentState as RunState
   // A flee draws four and resets the turn. Every other completed room
   // draws at most three. Reserve only enough cards to reach the next shop.
@@ -54,7 +88,7 @@ export function publicGame(game: Game) {
   return {
     upcoming, nextStock, roomId, path: `/play/room:${roomId}`, playingDeck, rulesVersion, version, startedAt, expiresAt,
     status: expired ? 'EXPIRED' : game.status, endedAt: expired ? expiresAt : game.endedAt, score, summary: game.summary,
-    state: { room, remainingCards: deck.length, round, turn, hp, weapon, limit, bag, drank,
-      escapes, gold, actions, shopping, offers },
+    state: visible(game.currentState as RunState),
+    ...(game.status === 'LOST' && review ? { review } : {}),
   }
 }

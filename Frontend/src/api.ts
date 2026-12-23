@@ -24,6 +24,7 @@ export type RunSummary = {
   escapesUsed: number
 }
 export type Game = {
+  review?: import('./cards/review').Review
   upcoming?: Face[]
   nextStock?: ReturnType<typeof stockShop>
   tutorial?: boolean

@@ -3,6 +3,7 @@ import { Leaderboard } from './cards/Leaderboard'
 import { useEffect, useRef, useState } from 'react'
 import { activeGame, GameError, loadGame, startGame, type Game } from './api'
 import Cards from './cards/Cards'
+import { TutorialButton } from './cards/TutorialButton'
 import { Rules } from './cards/Rules'
 import { Mist } from './cards/Mist'
 import './App.css'
@@ -99,6 +100,7 @@ export default function App() {
     </>}
     {!roomId && location.pathname === '/' &&
       <>
+        <TutorialButton enter={enter} />
         <button disabled={busy} onClick={() => help.current?.showModal()}>Help</button>
         <WhatsNew />
       </>}

@@ -19,7 +19,7 @@ export function TutorialButton({ enter, beforeStart }: { enter: (game: Game) => 
     }
   }
   return <>
-    <button className="learn" disabled={busy} onClick={open}>{busy ? 'Opening…' : 'Play tutorial'}</button>
+    <button className="learn" disabled={busy} onClick={open}>{busy ? 'Opening…' : 'Learn to play'}</button>
     {error && <p role="alert">Couldn’t open the tutorial. Please try again.</p>}
   </>
 }

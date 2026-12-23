@@ -38,9 +38,9 @@ export function Shop({ tutorial, stock, pending, gold, hp, drank, onClose, onBuy
       <button onClick={onClose} disabled={pending} aria-label="Close shop">×</button>
     </header>
     {tutorial && <div className="shop-lesson">Store for 0 actions or use now for 1 and leave. The next shop opens in 15 actions.</div>}
-    <div className="stock">
+    <div className="stock" inert={pending}>
       {stock.map((card, i) => <button key={card.name} aria-pressed={choice === i}
-        aria-label={`${card.name}, ${card.value} ${card.suit === 'diamonds' ? 'attack' : 'HP'}, ${card.price} gold`}
+        aria-label={`${card.name}, ${card.value} ${card.suit === 'diamonds' ? 'block' : 'HP'}, ${card.price} gold`}
         onPointerEnter={tiltCard} onPointerMove={tiltCard}
         onPointerLeave={resetTilt} onPointerCancel={resetTilt}
         onClick={() => choose(i)}>
@@ -52,7 +52,7 @@ export function Shop({ tutorial, stock, pending, gold, hp, drank, onClose, onBuy
       <div aria-live="polite">
         <div className="offer-name">{item.name}
           <span className={weapon ? 'attack' : 'heal'}>
-            {weapon ? item.value + ' ATK' : '+' + item.value + ' HP'}
+            {weapon ? 'Blocks ' + item.value : '+' + item.value + ' HP'}
           </span>
         </div>
         <small>{poor ? `Need ${item.price - gold} more gold` : blocked
@@ -60,7 +60,7 @@ export function Shop({ tutorial, stock, pending, gold, hp, drank, onClose, onBuy
           : <><Icon name="coin"/>{item.price} gold</>}</small>
       </div>
       <div className="shop-actions" inert={pending}>
-        <button className="quit-shop" onClick={onClose}>{pending ? 'Saving…' : 'Quit Shop'}</button>
+        <button className="quit-shop" onClick={onClose}>{pending ? 'Saving…' : 'Leave shop'}</button>
         <button disabled={poor || blocked} onClick={() => onBuy(item, false)}>
           Buy &amp; {weapon ? 'Equip' : 'Drink'}<small>1 action</small>
         </button>

@@ -104,7 +104,7 @@ test('tutorial reload retries a lost checkpoint response before saving the next 
   assert.equal(values.has(pending), false)
 })
 
-import { lessons } from '../src/cards/tutorial.ts'
+import { lessons } from './practicePath.ts'
 import { stockShop } from '../src/cards/economy.ts'
 import { practice } from '../../backend/src/tutorial.ts'
 

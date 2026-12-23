@@ -11,6 +11,8 @@ export type GameState = {
   gold: number, actions: number, shopping: boolean, offers?: Offer[],
 }
 
+export type Board = Omit<GameState, 'deck' | 'offers'> & { remainingCards: number, offers: Offer[] }
+
 export type Move =
   | { type: 'STRIKE' | 'PUNCH' | 'DRINK' | 'STORE' | 'EQUIP', cardId: string }
   | { type: 'PURCHASE', cardId: string, mode: 'STORE' | 'USE' }
@@ -137,4 +139,15 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
     emit('SHOP_OPENED', { offers: s.offers })
   }
   return active
+}
+
+
+// Ordinary room and inventory choices, excluding escapes and shop purchases.
+export function* roomMoves(state: GameState): Generator<Move> {
+  for (const card of [...state.room, ...state.bag]) {
+    const moves: ('STRIKE' | 'PUNCH' | 'EQUIP' | 'STORE' | 'DRINK')[] = card.monster ? ['STRIKE', 'PUNCH']
+      : card.suit === 'diamonds' ? ['EQUIP']
+      : state.room.includes(card) ? ['STORE', 'DRINK'] : ['DRINK']
+    for (const type of moves) yield { type, cardId: card.id }
+  }
 }

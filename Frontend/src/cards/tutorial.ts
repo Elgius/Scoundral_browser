@@ -1,32 +1,63 @@
-import { resolve, type GameState } from './engine.ts'
+import { resolve, roomMoves, type GameState, type Move } from './engine.ts'
 import { stockShop } from './economy.ts'
 
-// The server and board use the same sequence. Opening the bag and selecting
-// a card are UI interactions, so neither advances the saved lesson.
-export const lessons = [
-  { type: 'EQUIP', cardId: 'diamonds-4', hint: 'Survive all 44 cards to win. Select the Iron Hatchet and equip it. Diamonds block damage.' },
-  { type: 'STRIKE', cardId: 'clubs-7', hint: 'Strike the Dire Wolf. Your hatchet blocks 4 of its 7 damage. Defeating it earns 7 gold.' },
-  { type: 'DRINK', cardId: 'hearts-3', hint: 'Drink the Herbal Tonic to heal 3 HP. You can drink once per room. After three actions, untouched cards stay.' },
-  { type: 'PUNCH', cardId: 'spades-8', hint: 'The Gargoyle stayed. Your last strike set wear to 7, so rank 8 is out of reach. Use bare hands for 8 HP. Wear stays at 7.' },
-  { type: 'STORE', cardId: 'hearts-5', hint: 'Store the Crimson Flask for later. Putting a heart from the room into your bag costs one action.' },
-  { type: 'DRINK', cardId: 'hearts-5', hint: 'Open the bag and drink the flask. Using a stored item costs an action, so two cards will carry over.' },
-  { type: 'STRIKE', cardId: 'clubs-2', hint: 'Strike the Green Slime. You block all damage, but your next strike can only hit rank 2 or lower.' },
-  { type: 'EQUIP', cardId: 'diamonds-3', hint: 'Equip the Hunter’s Sling. Even a weaker weapon can help. It resets wear so you can strike any rank.' },
-  { type: 'STRIKE', cardId: 'clubs-6', hint: 'Strike the Goblin Rogue. The sling blocks 3 damage. Check the shop countdown after this fight.' },
-  { type: 'FLEE', hint: 'Flee this room. You have three escapes per run. This counts as action 10 and brings the Joker Shop.' },
-] as const
+export const challenges = [
+  'Defeat the Dire Wolf and finish at 20 HP. Leave the Gargoyle for next room.',
+  'Defeat the Gargoyle and drink the Crimson Flask from your bag. Keep the sling and slime for later.',
+  'Defeat the slime and rogue with at least 14 HP left. Equip the sling before leaving.',
+  'Reach the shop in one action without fighting any of these monsters.',
+  'Finish this room on your own. Choose cards or use your bag.',
+]
 
 export function finished(state: GameState) {
-  return state.actions >= lessons.length + 3
+  return state.actions >= 13
 }
 
-export function teach(state: GameState, move: Parameters<typeof resolve>[1]) {
-  const target = lessons[state.actions]
+// Only save choices that leave a solution. Search at most the remaining
+// three actions, never the rest of the deck or a random shop.
+function meetsGoal(round: number, next: GameState) {
+  const has = (id: string) => next.room.some(card => card.id === id)
+  if (round === 1) return next.hp === 20 && has('spades-8') && !has('clubs-7')
+  if (round === 2) return next.hp === 17 && !has('spades-8') && !has('hearts-5')
+    && !next.bag.length && has('diamonds-3') && has('clubs-2')
+  return next.hp >= 14 && !has('clubs-2') && !has('clubs-6') && next.weapon === 3
+}
+
+function viable(state: GameState, move: Move): boolean {
+  if (state.round === 4) return move.type === 'FLEE'
+  if (move.type === 'FLEE' || move.type === 'ABANDON') return false
+  const result = resolve(state, move, () => [])
+  if ('error' in result || result.status !== 'ACTIVE') return false
+  if (result.state.round !== state.round) return meetsGoal(state.round, result.state)
+  return !!suggestMove(result.state)
+}
+
+export function suggestMove(state: GameState): Move | undefined {
+  if (state.round === 4) return { type: 'FLEE' }
+  if (state.round > 4) return
+  for (const move of roomMoves(state)) if (viable(state, move)) return move
+}
+
+export function teach(state: GameState, move: Move) {
   if (finished(state) || move.type === 'ABANDON' ||
-      (target ? move.type !== target.type || ('cardId' in target &&
-        (!('cardId' in move) || move.cardId !== target.cardId)) : move.type === 'FLEE')) {
+      (state.round <= 4 ? !viable(state, move) : move.type === 'FLEE')) {
     return { error: 'FOLLOW_LESSON' }
   }
-  // Offer the same affordable weapons and potions each time.
   return resolve(state, move, () => stockShop(() => 0))
+}
+
+export function explainAttempt(state: GameState, move: Move) {
+  if (move.type === 'FLEE') return 'Fleeing sends every remaining card to the bottom of the deck. You still need cards in this room.'
+  if (state.round === 4) return 'Fighting spends your last action before the shop. An escape also counts as an action and costs no HP.'
+  const result = resolve(state, move, () => [])
+  if ('error' in result) return 'This move is unavailable.'
+  const damage = state.hp - result.state.hp
+  if (move.type === 'DRINK' && !damage) return 'You’re at full health. Drinking now wastes the potion and your one drink this room.'
+  if (state.round === 2 && move.type === 'DRINK') return 'Drinking straight from the room skips bag practice. Store the flask first, then open the bag.'
+  if (state.round === 1 && move.type === 'STORE') return 'Storing costs an action. Save that action to drink after fighting the wolf.'
+  if (state.round === 1 && 'cardId' in move && move.cardId === 'spades-8') return 'The Gargoyle needs to carry over. Leave it untouched for all three actions.'
+  if (state.round === 2) return 'That spends an action you need for the Gargoyle, storing the flask or drinking from your bag.'
+  if (state.round === 3 && 'cardId' in move && move.cardId === 'spades-14') return 'Leave the Grim Reaper for the next room. You need all three actions for the slime, rogue and sling.'
+  if (damage > 0) return `That costs ${damage} HP and leaves you at ${result.state.hp}. You won’t have enough health to meet the goal. Try blocking more damage.`
+  return 'That strike would lower your rank limit too soon. Try fighting the higher rank first.'
 }

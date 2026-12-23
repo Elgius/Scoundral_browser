@@ -19,14 +19,14 @@ test('weapon strength stays constant and the last strike sets an inclusive limit
 test('replacement warnings use the lower of weapon power and wear limit', () => {
   assert.equal(weaponWarning(equip(0), 2), null)
   assert.equal(weaponWarning(equip(7), 8), null)
-  assert.match(weaponWarning(equip(7), 6), /power/)
+  assert.match(weaponWarning(equip(7), 6), /block up to 7 damage/)
   const worn = { weapon: 10, limit: 3 }
   assert.equal(weaponWarning(worn, 6), null)
   assert.equal(weaponWarning(worn, 3), null)
-  assert.match(weaponWarning(worn, 2), /effective power is 3/)
+  assert.match(weaponWarning(worn, 2), /block up to 3/)
   const strongerLimit = { weapon: 5, limit: 9 }
   assert.equal(weaponWarning(strongerLimit, 7), null)
-  assert.match(weaponWarning(strongerLimit, 4), /effective power is 5/)
+  assert.match(weaponWarning(strongerLimit, 4), /block up to 5/)
 })
 
 test('mid-room escapes carry over the budget and stop at three per run', () => {

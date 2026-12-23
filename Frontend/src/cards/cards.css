@@ -41,7 +41,7 @@
 .dungeon h1:before,.dungeon h1:after{content:'';width:2.4em;height:.28em;background:currentColor;clip-path:polygon(0 45%,87% 38%,94% 0,100% 50%,94% 100%,87% 62%,0 55%)}
 .dungeon h1:after{transform:scaleX(-1)}
 .hand{display:flex;justify-content:center;gap:min(2.1vw,3.2svh);min-height:var(--height);--height:min(31vw,40svh,480px)}
-.hand button{height:var(--height);aspect-ratio: .68;transition:transform .19s ease-out;animation:deal .3s ease-out backwards}
+.hand button{height:var(--height);aspect-ratio: .68;transition:transform .19s ease-out}
 .hand span{display:block;width:100%;height:100%;border-radius:6%/4%;box-shadow:0 4px #b085d8,0 7px #291a45,0 1.8svh #10082380}
 .hand button:nth-child(odd){rotate:-1.5deg}
 .hand button:nth-child(even){rotate:1.5deg}
@@ -80,15 +80,6 @@
 .dialog-choice button {min-width:4em}
 .dialog-choice button:last-child {background:#94374b}
 
-.card-impact {position:fixed;z-index:5;pointer-events:none}
-.card-impact span {position:absolute;translate:-50% 0;border-radius:6%/4%;box-shadow:0 0 24px var(--flash)}
-.card-impact b {
-  position:absolute;translate:-50% -95%;white-space:nowrap;font-weight:400;
-  font-size:clamp(28px,5svh,56px);padding:.04em .3em;background:var(--flash);
-  color:white;border-radius:5px;box-shadow:0 5px var(--ink);
-  text-shadow:2px 2px var(--ink),-1px -1px var(--ink),0 3px var(--ink);
-}
-.card-impact i {position:absolute;width:8px;height:8px;background:var(--flash);box-shadow:0 0 6px var(--flash)}
 @media (prefers-reduced-motion:no-preference) {
   :is(.hand, .stock) button span {
     pointer-events:none;

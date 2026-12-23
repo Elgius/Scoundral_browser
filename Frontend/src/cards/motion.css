@@ -1,0 +1,71 @@
+.hand .empty-slot {
+  height:var(--height); aspect-ratio:.68; border-radius:6%/4%;
+  background:#100b282e; border:2px dashed #b88bd339;
+  box-shadow:inset 0 3px 9px #0b042426;
+}
+.hand button {
+  background:radial-gradient(closest-side,#643b9b,#392163);
+  border-radius:6%/4%;
+}
+.hand button::before {
+  content:''; position:absolute; inset:4%; border-radius:5%;
+  border:2px solid #d3a660; outline:2px solid #291541;
+  background:linear-gradient(45deg,transparent 46%,#ffcb56 46% 54%,transparent 54%) center/23% 16% no-repeat,
+    linear-gradient(-45deg,transparent 46%,#ffcb56 46% 54%,transparent 54%) center/23% 16% no-repeat,
+    repeating-linear-gradient(45deg,#563380 0 6px,#48276f 6px 12px);
+}
+.hand button span {position:relative}
+.hand [data-stays=true] span {outline:2px solid var(--gold);outline-offset:2px;box-shadow:0 0 15px #ffcb5588}
+.rank-lock {
+  position:absolute;top:4%;right:5%;display:grid;place-items:center;width:1.3em;height:1.3em;
+  font-size:clamp(16px,3svh,30px);background:#20142f;color:#ffafa0;
+  border:2px solid currentColor;border-radius:4px;pointer-events:none;
+}
+.rank-lock[data-preview=true] {opacity:.73;color:var(--gold)}
+.dungeon[data-selection=diamonds] .rank-lock {opacity:.4}
+.damage-preview {
+  position:absolute;inset-block:0;background:repeating-linear-gradient(135deg,#fa3b55cf 0 4px,#ff8e82da 4px 7px);
+  box-shadow:inset 0 2px #ffb29c,0 0 7px #ff3659;
+}
+.hud .actions [data-next=true] {background:#a17848;outline:1px solid var(--gold)}
+.dungeon[data-moving=true] .hand button {transition:none;transform:none}
+.dungeon[data-moving=true] .hand span {transition:none;transform:none}
+.dungeon[data-moving=true] .hand button::before {visibility:visible}
+.dungeon .shop[data-delivering=true], .shop[data-delivering=true]::backdrop {visibility:hidden;opacity:0}
+.move-sprite {
+  pointer-events:none;position:fixed;z-index:6;translate:-50% -50%;white-space:nowrap;
+  display:flex;align-items:center;gap:.2em;line-height:1;
+  font-size:clamp(19px,min(5.8vw,3.7svh),38px);
+}
+.move-sprite:is(.shield,.loss,.gain,.coins,.rank) {
+  padding:.12em .32em .17em;background:#19102ef5;border:2px solid currentColor;
+  box-shadow:0 3px 0 #0e0820;border-radius:5px;
+}
+.move-sprite.shield {color:#90ddff}
+.shield::before {
+  content:'';width:.8em;height:.9em;background:linear-gradient(to right,#bcefff 50%,#529efd 50%);
+  clip-path:polygon(0 10%,38% 10%,38% 0,62% 0,62% 10%,100% 10%,100% 65%,80% 65%,80% 83%,60% 83%,60% 100%,40% 100%,40% 83%,20% 83%,20% 65%,0 65%);
+}
+.move-sprite.loss {color:#ff8c91}
+.move-sprite.gain {color:#77ffb4}
+.move-sprite:is(.coins,.rank) {color:var(--gold)}
+.move-sprite.slash {width:min(39vw,32svh);height:.3em;background:#fffddd;box-shadow:0 0 6px #fff,0 0 15px #ffd235}
+.move-sprite.mote {width:.36em;height:.36em;background:#98ffbf;box-shadow:0 0 8px #2dff7e}
+.move-sprite.item span {display:block;width:min(20vw,14svh);aspect-ratio:.68;border-radius:6%}
+.move-sprite.fragment {color:#ffaba1}
+@media(prefers-reduced-motion:no-preference) {
+  .rank-lock {animation:lock-in .26s ease-out}
+  .hud .actions [data-next=true] {animation:next-action .85s ease-in-out infinite alternate}
+  .damage-preview,.heal-preview {animation:forecast .17s ease-out;transform-origin:left;transition:width .16s,left .16s}
+  .damage-preview {transform-origin:right}
+  .hand [data-stays=true] span {animation:kept .8s ease-in-out infinite alternate}
+  .hand b {animation:forecast .17s ease-out}
+  .hand {animation:arrive .3s ease-out}
+}
+@keyframes arrive {from {opacity:0;translate:0 12px}}
+@keyframes kept {to {box-shadow:0 0 22px #ffcd6099;outline-offset:4px}}
+@keyframes next-action {to {scale:1.25;background:var(--gold);box-shadow:0 0 9px gold}}
+@keyframes forecast {from {scale:.2 1;opacity:0}}
+@keyframes lock-in {from {scale:1.45;opacity:0} 70% {scale:.92}}
+.dungeon[data-moving=true] .meter div {transition:none}
+.dungeon[data-selection=diamonds] .hand [data-stays=true] span {outline-color:var(--gold)}

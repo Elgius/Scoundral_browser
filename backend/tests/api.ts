@@ -1,5 +1,5 @@
 import { digest } from '../src/rateLimit'
-import { lessons } from '../../Frontend/src/cards/tutorial'
+import { lessons } from '../../Frontend/tests/practicePath.ts'
 import { Hono } from 'hono'
 import { api, type ApiEnv } from '../src/api'
 import { createDb } from '../src/db'

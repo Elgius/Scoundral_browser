@@ -4,7 +4,7 @@ import { parseCheckpoint, resolve } from './actions'
 import { Hono } from 'hono'
 import type { Game, Prisma } from './generated/prisma/client'
 import { stockShop } from '../../Frontend/src/cards/economy.ts'
-import { opening, publicGame, type GameState, type RunState } from './game'
+import { opening, publicGame, rememberRoom, type GameState, type RunState } from './game'
 import { session } from './session'
 
 export type ApiEnv = { Bindings: Env, Variables: { tx: Prisma.TransactionClient } }
@@ -206,7 +206,7 @@ api.post('/games/:roomId/actions', async c => {
     ]) {
       events.push({ ...event, gameId: game.id, actionId: moveId, sequence: game.lastSequence + events.length + 1 })
     }
-    state = { ...outcome.state, nextStock: opened || !state.nextStock ? stockShop() : state.nextStock }
+    state = rememberRoom(state, { ...outcome.state, nextStock: opened || !state.nextStock ? stockShop() : state.nextStock }, move)
     status = outcome.status
   }
   await db.gameEvent.createMany({ data: events })

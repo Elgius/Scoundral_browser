@@ -1,0 +1,61 @@
+.dungeon .room-title {margin-bottom:3.5svh;gap:.4em}
+.room-title small {color:var(--paper);font-size:.72em;border-left:2px solid #ba8fd6;padding-left:.55em}
+.room-title::before,.room-title::after {max-width:8vw}
+.dungeon .encounter {width:100%}
+.dungeon footer {font-size:clamp(20px,3.35svh,34px);margin-top:4svh;min-height:4em;text-align:center}
+.guide {max-width:min(92vw,27em);text-wrap:balance;line-height:1.08}
+.decision {display:grid;gap:.35em}
+.choices {display:flex;justify-content:center;gap:.6em}
+.dungeon .choices button {min-width:7em;padding:.26em .52em .32em}
+.choices small {font-size:.8em;color:#e0caff}
+.dungeon .choices [data-fatal=true] {background:#842b47}
+.choices [data-fatal=true] small {color:#ffd9ca}
+.heal-preview {position:absolute;inset-block:0;background:#a4ffca;box-shadow:0 0 8px #6fffad}
+.dungeon:is([data-selection=monster],[data-selection=diamonds]) .weapon,
+.dungeon[data-selection=hearts] :is(.health,.bag) {outline:2px solid var(--gold);outline-offset:-2px}
+.hand button {position:relative}
+.hand b {
+  position:absolute;bottom:5%;left:50%;translate:-50%;pointer-events:none;
+  white-space:nowrap;background:#221539;color:#fff4d9;border:2px solid currentColor;
+  font-size:clamp(15px,min(2.8vw,2.75svh),28px);font-weight:400;padding:.12em .33em;
+  border-radius:4px;box-shadow:0 3px 0 var(--ink)
+}
+.hand [data-badge="Blocked"] b {color:#87ffcf}
+.hand :is([data-badge="No strike"],[data-badge="Locks on strike"]) b {color:#ffaba1}
+.dungeon[data-selection=diamonds] .hand [data-badge]:not([data-badge=Stays]) span {
+  outline:3px solid #8fe6ff;outline-offset:2px
+}
+@media(max-aspect-ratio:4/5) {
+  .dungeon .hand {--height:min(46vw,23svh)}
+  .dungeon footer {margin-top:2.8svh;font-size:clamp(18px,min(5.6vw,2.9svh),29px)}
+  .dungeon .room-title {font-size:min(8vw,4svh);margin-bottom:3.6svh}
+  .dungeon .encounter {padding-top:2.7svh}
+  .hand b {font-size:min(4.5vw,2.35svh)}
+}
+@media(max-width:540px) {
+  .hud {margin-top:calc(3vmin + 75px)}
+  .dungeon .exit-lesson {font-size:4vw}
+}
+@media(max-height:600px) and (orientation:landscape) {
+  .dungeon .hud {margin-top:58px}
+  .dungeon .encounter {padding-top:4svh}
+  .dungeon .hand {--height:29svh}
+  .dungeon footer {font-size:18px;margin-top:3svh;min-height:3.8em}
+  .dungeon .room-title {font-size:23px;margin-bottom:5svh}
+  .hand b {font-size:12px}
+}
+@media(max-height:660px) and (orientation:portrait) {
+  .dungeon .hand {--height:min(44vw,20svh)}
+  .dungeon .hand button[aria-pressed=true] {transform:translateY(-.6svh) scale(1.03)}
+  .hand b {font-size:14px}
+}
+.dungeon .hud .weapon {gap:.22em;white-space:nowrap}
+.hud .attack-limit {font-size:.76em;padding-left:.42em;border-left:2px solid #b97c33;color:var(--paper)}
+.game-over .review {display:grid;justify-items:center;margin:.6em 0;padding:.55em;background:#160f2a99;border-block:2px solid #b077ad80}
+.game-over .review p {margin:0 0 .5em;font-size:.92em;text-wrap:balance}
+.dungeon .review button {color:var(--gold);font-size:.95em}
+@media(max-height:740px) {
+  .game-over:has(.review) svg {width:1.6em}
+  .game-over:has(.review) h2 {font-size:1.9em}
+  .game-over:has(.review) .run-stats {margin-bottom:.65em;row-gap:.2em}
+}

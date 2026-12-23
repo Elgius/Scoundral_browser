@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { practice, publicTutorial, teach } from '../../backend/src/tutorial.ts'
-import { lessons } from '../src/cards/tutorial.ts'
+import { lessons } from './practicePath.ts'
 import { tutorialSession } from '../src/tutorialSave.ts'
 
 const guided = lessons.map(({ type, cardId }) => cardId ? { type, cardId } : { type })
@@ -65,4 +65,34 @@ test('a stale checkpoint discards speculative moves and resumes from the server'
   assert.equal(await session.flush(), false)
   assert.deepEqual(conflict.game, latest)
   assert.equal(session.play(guided[0]).version, 4)
+})
+
+test('practice accepts different solutions and hints always leave a solvable room', async () => {
+  const { suggestMove } = await import('../src/cards/tutorial.ts')
+  const { roomMoves } = await import('../src/cards/engine.ts')
+  function explore(state) {
+    if (state.shopping) {
+      assert.equal(state.round, 5)
+      assert.equal(state.actions, 10)
+      return 1
+    }
+    const moves = [...roomMoves(state), { type: 'FLEE' }]
+    const options = moves.filter(move => !teach(state, move).error)
+    assert.ok(options.length)
+    assert.ok(options.some(move => JSON.stringify(move) === JSON.stringify(suggestMove(state))))
+    return options.reduce((count, move) => count + explore(teach(state, move).state), 0)
+  }
+  assert.ok(explore(practice()) > 1)
+})
+
+test('a failed attempt consumes no actions and never enters the save batch', async t => {
+  const save = t.mock.method(globalThis, 'fetch', async () => Response.json({ game: opening() }))
+  const session = tutorialSession(opening(), assert.fail)
+  assert.equal(session.play({ type: 'PUNCH', cardId: 'clubs-7' }), undefined)
+  assert.equal(session.play({ type: 'DRINK', cardId: 'hearts-3' }), undefined)
+  const retry = session.play(guided[0])
+  assert.equal(retry.state.hp, 20)
+  assert.equal(retry.state.actions, 1)
+  await session.flush()
+  assert.deepEqual(JSON.parse(save.mock.calls[0].arguments[1].body).moves, [guided[0]])
 })

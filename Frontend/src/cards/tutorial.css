@@ -37,3 +37,5 @@
 @media (max-height:520px) and (orientation:landscape) {
   .dungeon[data-tutorial] .shop .stock button {width:17svh}
 }
+.dungeon .ask-hint {color:var(--gold);text-decoration:underline;margin-left:.6em}
+.lesson .answer {color:var(--gold);margin-top:.2em}

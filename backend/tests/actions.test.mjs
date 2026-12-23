@@ -96,10 +96,10 @@ test('last card resolves death before victory and never opens the shop', () => {
   }
 })
 
-import { lessons } from '../../Frontend/src/cards/tutorial.ts'
+import { lessons } from '../../Frontend/tests/practicePath.ts'
 import { finished, practice, teach } from '../src/tutorial.ts'
 
-test('practice enforces the guided moves, then accepts a free choice of shop and room actions', () => {
+test('practice accepts the original solution, then accepts a free choice of shop and room actions', () => {
   let state = practice()
   function play(move) {
     const outcome = teach(state, move)

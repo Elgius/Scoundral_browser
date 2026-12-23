@@ -13,7 +13,7 @@ export function fight({ hp, weapon, limit }: Fighter, rank: number, action: 'Str
 export function weaponWarning({ weapon, limit }: ReturnType<typeof equip>, power: number) {
   const effectivePower = Math.min(weapon, limit)
   if (power >= effectivePower) return null
-  return `Your current weapon’s effective power is ${effectivePower}.`
+  return `Your current weapon can still block up to ${effectivePower} damage.`
 }
 
 export const FLEE_LIMIT = 3
