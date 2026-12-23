@@ -1,5 +1,7 @@
+import { resumeTutorial } from './tutorialSave.ts'
+import type { Move } from './cards/engine'
 import { GameError, read, recover, write } from './recovery.ts'
-export { GameError }
+export { GameError, type Move }
 
 export type Face = {
   id: string
@@ -22,6 +24,7 @@ export type RunSummary = {
 }
 export type Game = {
   tutorial?: boolean
+  tutorialDeck?: Face[]
   score: number | null
   summary: RunSummary | null
   roomId: string
@@ -34,11 +37,6 @@ export type Game = {
     actions: number, shopping: boolean, gold: number, offers: Offer[],
   }
 }
-export type Move =
-  | { type: 'FLEE' | 'CLOSE_SHOP' | 'ABANDON' }
-  | { type: 'STRIKE' | 'PUNCH' | 'STORE' | 'EQUIP' | 'DRINK', cardId: string }
-  | { type: 'PURCHASE', cardId: string, mode: 'STORE' | 'USE' }
-
 // Get the guest cookie before creating the first run. If the creation
 // response is lost, subsequent attempts will find the same player's game.
 let guestKnown = false
@@ -78,6 +76,7 @@ export function submit(game: Game, move: Move) {
 }
 
 async function reconcile(game: Game, signal?: AbortSignal) {
+  if (game.tutorial) game = await resumeTutorial(game, signal)
   const key = pendingKey(game.roomId)
   const raw = read(key)
   if (!raw) return game

@@ -82,3 +82,24 @@ test('aborting during an outage stops retries without losing a pending move', as
   assert.equal(currentRecovery(), undefined)
   assert.equal(values.get(key), JSON.stringify(command))
 })
+
+test('tutorial reload retries a lost checkpoint response before saving the next partial room', async t => {
+  const values = storage(t)
+  const pending = 'scoudral:tutorial:checkpoints'
+  const batches = [
+    { version: 0, actionId: crypto.randomUUID(), moves: [{ type: 'EQUIP', cardId: 'diamonds-4' }] },
+    { version: 1, actionId: crypto.randomUUID(), moves: [{ type: 'STRIKE', cardId: 'clubs-7' }] },
+  ]
+  values.set(pending, JSON.stringify(batches))
+  const saved = { ...game, roomId: 'tutorial', tutorial: true, version: 1 }
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    if (!options.body) return Response.json({ game: saved })
+    sent.push(JSON.parse(options.body))
+    return Response.json({ game: { ...saved, version: sent.length } })
+  })
+  const restored = await loadGame('tutorial', new AbortController().signal)
+  assert.deepEqual(sent, batches)
+  assert.equal(restored.version, 2)
+  assert.equal(values.has(pending), false)
+})

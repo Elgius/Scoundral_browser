@@ -1,3 +1,6 @@
+import { resolve, type GameState } from './engine.ts'
+import { stockShop } from './economy.ts'
+
 // The server and board use the same sequence. Opening the bag and selecting
 // a card are UI interactions, so neither advances the saved lesson.
 export const lessons = [
@@ -12,3 +15,18 @@ export const lessons = [
   { type: 'STRIKE', cardId: 'clubs-6', hint: 'Strike the Goblin Rogue. The sling blocks 3 damage. Check the shop countdown after this fight.' },
   { type: 'FLEE', hint: 'Flee this room. You have three escapes per run. This counts as action 10 and brings the Joker Shop.' },
 ] as const
+
+export function finished(state: GameState) {
+  return state.actions >= lessons.length + 3
+}
+
+export function teach(state: GameState, move: Parameters<typeof resolve>[1]) {
+  const target = lessons[state.actions]
+  if (finished(state) || move.type === 'ABANDON' ||
+      (target ? move.type !== target.type || ('cardId' in target &&
+        (!('cardId' in move) || move.cardId !== target.cardId)) : move.type === 'FLEE')) {
+    return { error: 'FOLLOW_LESSON' }
+  }
+  // Offer the same affordable weapons and potions each time.
+  return resolve(state, move, () => stockShop(() => 0))
+}

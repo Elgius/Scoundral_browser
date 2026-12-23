@@ -1,3 +1,4 @@
+import { tutorialSession } from '../tutorialSave'
 import { TutorialButton } from './TutorialButton'
 import { lessons } from './tutorial'
 import './tutorial.css'
@@ -75,9 +76,6 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   const useBag = !!target && bag.some(card => card.id === target)
   const origin = new URLSearchParams(location.search).get('room')
   const returnRoom = origin && /^[a-zA-Z0-9_-]+$/.test(origin) ? origin : null
-  function leaveTutorial() {
-    location.replace(returnRoom ? '/play/room:' + returnRoom : '/')
-  }
   const rules=useRef<HTMLDialogElement>(null)
   const escapeDialog = useRef<HTMLDialogElement>(null)
   const downgrade = useRef<HTMLDialogElement>(null)
@@ -104,6 +102,34 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   function notify(message: string) {
     setNotice(message)
     alertDialog.current?.showModal()
+  }
+  const [practice] = useState(() => initial.tutorial && initial.tutorialDeck ? tutorialSession(initial, error => {
+    if (error instanceof GameError && error.game) {
+      gameOver.current?.close()
+      inventory.current?.close()
+      escapeDialog.current?.close()
+      downgrade.current?.close()
+      setSnapshot(error.game)
+      clear()
+      notify('This tutorial changed. The last saved checkpoint is now shown.')
+    } else if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
+      location.replace('/?session=lost')
+    } else {
+      notify('Could not save practice. Reload to check the last checkpoint.')
+    }
+  }) : undefined)
+  async function confirmPracticeSave() {
+    if (!practice || locked.current) return false
+    locked.current = true
+    setPending(true)
+    const saved = await practice.flush()
+    locked.current = false
+    setPending(false)
+    return saved
+  }
+  async function leaveTutorial() {
+    if (!await confirmPracticeSave()) return
+    location.replace(returnRoom ? '/play/room:' + returnRoom : '/')
   }
   function applyRemote(next: Game) {
     if (next.version === snapshot.version && next.status === snapshot.status) return
@@ -136,6 +162,11 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   })
 
   useEffect(() => {
+    if (practice) {
+      const save = () => { void practice.flush() }
+      window.addEventListener('pagehide', save)
+      return () => window.removeEventListener('pagehide', save)
+    }
     const controller = new AbortController()
     const sync = () => void synchronize(controller.signal)
     window.addEventListener('online', sync)
@@ -150,7 +181,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       window.removeEventListener('focus', sync)
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [])
+  }, [practice])
 
   async function restart() {
     if (locked.current) return
@@ -189,6 +220,14 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   function clear(){select(undefined)}
   async function send(move: Move) {
     if (locked.current || over) return
+    if (practice) {
+      const next = practice.play(move)
+      if (!next) return
+      clear()
+      if (next.status === 'WON' && !await confirmPracticeSave()) return
+      setSnapshot(next)
+      return next.state
+    }
     locked.current = true
     setPending(true)
     try {

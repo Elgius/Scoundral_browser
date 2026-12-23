@@ -1,14 +1,7 @@
 import type { Game } from './generated/prisma/client'
 
-const suits = ['hearts', 'diamonds', 'clubs', 'spades'] as const
-
-export type Card = { id: string, suit: typeof suits[number], value: number, monster: boolean }
-export type Offer = Card & { name: string, index: number, price: number }
-export type GameState = {
-  room: Card[], deck: Card[], bag: Card[], round: number, turn: number,
-  hp: number, weapon: number, limit: number | null, drank: boolean, escapes: number,
-  gold: number, actions: number, shopping: boolean, offers?: Offer[],
-}
+import { suits, type GameState } from '../../Frontend/src/cards/engine.ts'
+export type { Card, Offer, GameState } from '../../Frontend/src/cards/engine'
 
 export function opening() {
   const initialDeck = suits.flatMap(suit => {

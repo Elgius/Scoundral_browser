@@ -1,6 +1,5 @@
-import { lessons } from '../../Frontend/src/cards/tutorial.ts'
-import { stockShop } from '../../Frontend/src/cards/economy.ts'
-import { resolve } from './actions.ts'
+import { finished } from '../../Frontend/src/cards/tutorial.ts'
+export { finished, teach } from '../../Frontend/src/cards/tutorial.ts'
 import type { GameState } from './game'
 import type { TutorialProgress } from './generated/prisma/client'
 
@@ -22,24 +21,9 @@ export function practice(): GameState {
     drank: false, escapes: 3, gold: 0, round: 1, turn: 0, actions: 0, shopping: false, offers: [] }
 }
 
-export function finished(state: GameState) {
-  return state.actions >= lessons.length + 3
-}
-
-export function teach(state: GameState, move: Parameters<typeof resolve>[1]) {
-  const target = lessons[state.actions]
-  if (finished(state) || move.type === 'ABANDON' ||
-      (target ? move.type !== target.type || ('cardId' in target &&
-        (!('cardId' in move) || move.cardId !== target.cardId)) : move.type === 'FLEE')) {
-    return { error: 'FOLLOW_LESSON' }
-  }
-  // Offer the same affordable weapons and potions each time.
-  return resolve(state, move, () => stockShop(() => 0))
-}
-
 export function publicTutorial(row: TutorialProgress) {
   const { deck, ...state } = row.currentState as GameState
-  return { tutorial: true, roomId: 'tutorial', path: '/tutorial', version: row.version,
+  return { tutorial: true, tutorialDeck: deck, roomId: 'tutorial', path: '/tutorial', version: row.version,
     score: null, summary: null, status: finished(row.currentState as GameState) ? 'WON' : 'ACTIVE',
     state: { ...state, remainingCards: deck.length } }
 }

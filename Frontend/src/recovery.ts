@@ -88,6 +88,7 @@ export async function recover(url: string, body?: object, signal?: AbortSignal) 
       globalThis.addEventListener?.('offline', offline)
       try {
         const response = await fetch(url, {
+          keepalive: url === '/api/games/tutorial/actions',
           method: body ? 'POST' : 'GET',
           headers: body ? { 'Content-Type': 'application/json' } : {},
           body: body && JSON.stringify(body),

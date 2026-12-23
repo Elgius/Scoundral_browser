@@ -73,14 +73,25 @@ test.get('/', async c => {
       check((await request(step, 200, cookie, first)).game?.version === 1, 'tutorial retry')
       await request(step, 409, cookie, move('FLEE', 0))
       check((await request(tutorial, 200, cookie, {})).game?.state.weapon === 4, 'practice resumed')
-      for (const [version, lesson] of lessons.entries()) {
-        if (version) await request(step, 200, cookie, move(lesson.type, version, 'cardId' in lesson ? lesson.cardId : undefined))
-      }
+      const guided = lessons.map(lesson => 'cardId' in lesson
+        ? { type: lesson.type, cardId: lesson.cardId } : { type: lesson.type })
+      const checkpoint = (version: number, moves: object[]) => ({ version, moves, actionId: crypto.randomUUID() })
+      await request(step, 400, cookie, checkpoint(1, []))
+      await request(step, 400, cookie, checkpoint(1, [{ ...guided[1], hp: 20 }]))
+      await request(step, 422, cookie, checkpoint(1, [guided[1], guided[3]]))
+      check((await request(tutorial, 200, cookie)).game?.state.actions === 1, 'invalid batch is atomic')
+      const room = checkpoint(1, guided.slice(1, 3))
+      await request(step, 200, cookie, room)
+      check((await request(step, 200, cookie, room)).game?.version === 2, 'room retry')
+      await request(step, 409, cookie, checkpoint(1, guided.slice(1, 3)))
+      await request(step, 200, cookie, checkpoint(2, guided.slice(3, 6)))
+      await request(step, 200, cookie, checkpoint(3, guided.slice(6, 9)))
+      await request(step, 200, cookie, checkpoint(4, guided.slice(9)))
       check((await request(tutorial, 200, cookie)).game?.state.offers.length === 4, 'shop restored')
-      await request(step, 200, cookie, move('CLOSE_SHOP', 10))
-      await request(step, 200, cookie, move('EQUIP', 11, 'diamonds-6'))
-      await request(step, 200, cookie, move('STRIKE', 12, 'clubs-5'))
-      const done = (await request(step, 200, cookie, move('STRIKE', 13, 'spades-3'))).game
+      const done = (await request(step, 200, cookie, checkpoint(5, [
+        { type: 'CLOSE_SHOP' }, { type: 'EQUIP', cardId: 'diamonds-6' },
+        { type: 'STRIKE', cardId: 'clubs-5' }, { type: 'STRIKE', cardId: 'spades-3' },
+      ]))).game
       check(done?.status === 'WON' && done.score === null, 'unscored practice')
       check((await tx.tutorialProgress.findUniqueOrThrow({ where: { playerId: stored.playerId } })).completedAt, 'completion saved')
       check((await request(tutorial, 200, cookie, {})).game?.state.actions === 0, 'replay')

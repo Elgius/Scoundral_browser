@@ -1,6 +1,6 @@
 import { limited } from './rateLimit'
 import { finished, lessonVersion, practice, publicTutorial, teach } from './tutorial'
-import { parseCommand, resolve } from './actions'
+import { parseCheckpoint, parseCommand, resolve } from './actions'
 import { Hono } from 'hono'
 import type { Game, Prisma } from './generated/prisma/client'
 import { opening, publicGame, type GameState } from './game'
@@ -100,7 +100,7 @@ api.get('/games/tutorial', async c => {
 })
 
 api.post('/games/tutorial/actions', async c => {
-  const command = parseCommand(await c.req.json().catch(() => null))
+  const command = parseCheckpoint(await c.req.json().catch(() => null))
   if (!command) return c.json({ error: 'INVALID_ACTION' }, 400)
   const db = c.var.tx
   const playerId = await session(c, db, false)
@@ -112,12 +112,17 @@ api.post('/games/tutorial/actions', async c => {
   if (row.version !== command.version) {
     return c.json({ error: 'STALE_VERSION', game: publicTutorial(row) }, 409)
   }
-  const outcome = teach(row.currentState as GameState, command)
-  if ('error' in outcome) return c.json(outcome, 422)
+  // Only commit after validating every move against the saved state.
+  let state = row.currentState as GameState
+  for (const move of command.moves) {
+    const outcome = teach(state, move)
+    if ('error' in outcome) return c.json({ ...outcome, game: publicTutorial(row) }, 422)
+    state = outcome.state
+  }
   const updated = await db.tutorialProgress.update({
     where: { playerId: row.playerId, version: row.version },
-    data: { currentState: outcome.state, version: { increment: 1 }, lastActionId: command.actionId,
-      completedAt: finished(outcome.state) ? new Date() : row.completedAt },
+    data: { currentState: state, version: { increment: 1 }, lastActionId: command.actionId,
+      completedAt: finished(state) ? new Date() : row.completedAt },
   })
   return c.json({ game: publicTutorial(updated) })
 })
