@@ -11,6 +11,7 @@
     "dev:frontend": "bun run --cwd Frontend dev",
     "dev:backend": "bun run --cwd backend dev",
     "build": "bun run --cwd Frontend build && bun run --cwd backend build",
+    "deploy": "bun run --cwd backend deploy",
     "lint": "bun run --cwd Frontend lint"
   }
 }

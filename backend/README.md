@@ -14,6 +14,19 @@ removes the Neon pooler suffix for migrations. Keep credentials out of Git.
 - `bun run typecheck` generates Cloudflare bindings and checks TypeScript.
 - `bun run build` builds the Worker. Use `bun run dev` for local development.
 
+## Deploy the game
+
+From the repository root, run `bun run deploy --dry-run` to build the frontend
+and check the combined Worker package without publishing it. Run `bun run deploy`
+to publish the same way with Cloudflare authentication. Both commands rebuild
+`Frontend/dist` before the Worker build. The `scoundral` Worker serves the React
+app and sends `/api` and `/api/*` to Hono on the same origin.
+
+For beta, set the Worker's `NEON_DB` secret to the existing pooled Neon URL.
+Local `.dev.vars` is for development. For the first deploy, you can pass
+`--secrets-file /path/to/private.env` with a file outside the repo containing
+only `NEON_DB`. Deployment does not run migrations.
+
 ## Ledger contract
 
 Create one client per request with `createDb(c.env)` and call `$disconnect()`

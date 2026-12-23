@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "cf dev",
     "build": "cf build",
-    "deploy": "cf deploy",
+    "deploy": "bun run --cwd ../Frontend build && cf deploy",
     "typecheck": "cf workers types && tsc",
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",

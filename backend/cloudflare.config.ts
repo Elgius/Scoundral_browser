@@ -6,9 +6,13 @@ const perMinute = (namespace: string, limit: number) =>
 
 export default defineConfig({
   worker: {
-    name: 'backend',
+    name: 'scoundral',
     compatibilityDate: '2026-12-17',
     entrypoint,
+    assets: {
+      runWorkerFirst: ['/api', '/api/*'],
+      notFoundHandling: 'single-page-application',
+    },
     env: {
       NEON_DB: bindings.secret(),
       API_LIMIT: perMinute('73101', 300),

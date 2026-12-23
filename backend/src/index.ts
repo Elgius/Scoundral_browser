@@ -7,8 +7,6 @@ import { createDb } from './db'
 
 const app = new Hono<ApiEnv>()
 
-app.get('/', c => c.text('Hello Hono!'))
-
 app.use('/api/*', bodyLimit({ maxSize: 1024 }), async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   const origin = c.req.header('Origin')
