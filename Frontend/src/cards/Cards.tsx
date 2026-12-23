@@ -1,3 +1,4 @@
+import { ReportButton } from './ReportButton'
 import { tutorialSession } from '../tutorialSave'
 import { TutorialButton } from './TutorialButton'
 import { lessons } from './tutorial'
@@ -305,6 +306,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       <button aria-label="Main menu" title="Main menu" onClick={async () => { if (await saveBeforeLeaving()) location.assign('/') }}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
       <button aria-label="Sound" aria-pressed={sound} onClick={()=>setSound(!sound)}><Icon name="sound"/></button>
       <button aria-label="How to play" onClick={() => (tutorial || over ? rules : prompt).current?.showModal()}>?</button>
+      <ReportButton />
       {!tutorial && <Leaderboard />}
     </aside>
     <header className="hud" inert={pending}>

@@ -24,6 +24,21 @@ model Player {
   lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
   games       Game[]
   tutorial    TutorialProgress?
+  feedback    Feedback[]
+}
+
+enum FeedbackType {
+  BUG
+  FEEDBACK
+}
+
+model Feedback {
+  id        String       @id @default(uuid()) @db.Uuid
+  playerId  String       @db.Uuid
+  player    Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  type      FeedbackType
+  message   String       @db.VarChar(200)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
 }
 
 model TutorialProgress {

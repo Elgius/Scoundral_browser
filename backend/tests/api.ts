@@ -41,6 +41,16 @@ test.get('/', async c => {
       check(game.score === null && game.summary === null, 'active game has no result')
       check(!('deck' in game.state) && !('initialDeck' in game) && !('playerId' in game), 'private fields')
       const stored = await tx.game.findUniqueOrThrow({ where: { roomId: game.roomId } })
+      const report = { type: 'BUG', message: 'a'.repeat(199) + '🐞' }
+      await request('feedback', 401, '', report)
+      await request('feedback', 400, cookie, { ...report, message: report.message + 'x' })
+      await request('feedback', 400, cookie, { ...report, message: '  ' })
+      await request('feedback', 400, cookie, { ...report, type: 'OTHER' })
+      await request('feedback', 204, cookie, report)
+      await request('feedback', 204, cookie, { type: 'FEEDBACK', message: ' Nice game! ' })
+      const reports = await tx.feedback.findMany({ where: { playerId: stored.playerId } })
+      check(reports.length === 2 && reports.some(r => r.type === 'BUG' && r.message === report.message)
+        && reports.some(r => r.type === 'FEEDBACK' && r.message === 'Nice game!'), 'feedback saved')
       const cards = stored.initialDeck as {id: string}[]
       check(new Set(cards.map(card => card.id)).size === 44, 'unique deck')
       check(cards.slice(0, 4).every((card, i) => card.id === game.state.room[i].id), 'deal order')

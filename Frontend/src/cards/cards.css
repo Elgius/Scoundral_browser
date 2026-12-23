@@ -209,3 +209,15 @@
 @media (max-width:390px) {
   .run-summary .run-stats {padding:.6em .25em;column-gap:.55em}
 }
+
+.dungeon dialog.report {width:min(92vw,440px);box-sizing:border-box;padding:1em}
+.report h2 {color:var(--gold);margin:0 0 .6em;font-size:1.3em}
+.report-types {display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:.8em;accent-color:var(--gold)}
+.report textarea {
+  display:block;width:100%;box-sizing:border-box;margin-top:.25em;padding:.6em;resize:vertical;
+  background:var(--ink);color:var(--paper);border:2px solid #79689b;font:17px/1.4 system-ui;
+}
+.report textarea:focus-visible {outline:2px solid var(--gold)}
+.report small {display:block;text-align:right;color:#e0caff;margin:.2em 0 .7em}
+.report .dialog-choice button:last-child {background:#47603d}
+.report button:disabled {opacity:.6}

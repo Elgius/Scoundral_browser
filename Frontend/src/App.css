@@ -33,3 +33,7 @@
 .connection p {margin:.65em 0}
 .connection button {display:block;margin:.65em auto;padding:.24em 1em;background:#ffcd60;border:0;border-radius:4px;color:#201933;font:inherit;cursor:pointer}
 .connection a {display:inline-block;margin-top:.5em;color:#e7d6ff;font-size:.85em}
+
+@media (min-width:541px) and (max-width:680px) {
+  .dungeon .shop-status {font-size:clamp(18px,3.4vw,23px)}
+}

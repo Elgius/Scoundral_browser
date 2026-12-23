@@ -15,6 +15,20 @@ api.post('/session', async c => {
   return c.body(null, 204)
 })
 
+api.post('/feedback', async c => {
+  const input = await c.req.json<{ type?: unknown, message?: unknown }>().catch(() => null)
+  const { type, message } = input ?? {}
+  if ((type !== 'BUG' && type !== 'FEEDBACK') || typeof message !== 'string'
+    || !message.trim() || message.includes('\0') || Array.from(message).length > 200) {
+    return c.json({ error: 'INVALID_REQUEST' }, 400)
+  }
+  const db = c.var.tx
+  const playerId = await session(c, db, false)
+  if (!playerId) return c.json({ error: 'SESSION_REQUIRED' }, 401)
+  await db.feedback.create({ data: { playerId, type, message: message.trim() } })
+  return c.body(null, 204)
+})
+
 api.post('/games', async c => {
   const raw = await c.req.text()
   let input
