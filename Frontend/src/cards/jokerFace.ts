@@ -1,6 +1,14 @@
-import weapons from '../../art/jokers/weapons-dark.png'
-import potions from '../../art/jokers/potions-dark.png'
+import weapons from '../../art/jokers/weapons-dark.webp'
+import potions from '../../art/jokers/potions-dark.webp'
 import type { Offer } from '../api'
+
+export function warmShop() {
+  for (const src of [weapons, potions]) {
+    const image = new Image()
+    image.fetchPriority = 'low'
+    image.src = src
+  }
+}
 
 // The two painted sheets have slightly different row boundaries.
 export function jokerFace(item: Offer) {

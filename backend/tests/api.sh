@@ -9,6 +9,6 @@ ln -s ../node_modules "$work/node_modules"
 ln -s ../.dev.vars "$work/.dev.vars"
 cp package.json vite.config.ts "$work/"
 sed 's|./src/index.ts|../tests/api.ts|' cloudflare.config.ts > "$work/cloudflare.config.ts"
-(cd "$work" && ../node_modules/.bin/hono request / --plain) > "$work/result"
+(cd "$work" && ../node_modules/.bin/hono request / --plain) > "$work/result" || { cat "$work/result"; exit 1; }
 cat "$work/result"
 grep -qF 'API checks passed and fixtures rolled back' "$work/result"

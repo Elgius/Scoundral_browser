@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import { startTutorial, type Game } from '../api'
 
-export function TutorialButton({ enter }: { enter: (game: Game) => void }) {
+export function TutorialButton({ enter, beforeStart }: { enter: (game: Game) => void, beforeStart?: () => Promise<boolean> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   async function open() {
     setBusy(true)
     setError(false)
     try {
+      if (beforeStart && !await beforeStart()) {
+        setBusy(false)
+        return
+      }
       enter(await startTutorial())
     } catch {
       setError(true)

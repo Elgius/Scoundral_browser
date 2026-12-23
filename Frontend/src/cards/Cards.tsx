@@ -6,8 +6,8 @@ import { Leaderboard } from './Leaderboard'
 import { Results } from './Results'
 import { Shop } from './Shop'
 import { shopProgress } from "./economy"
-import { GameError, loadGame, startGame, submit, type Face, type Game, type Move, type Offer } from "../api"
-import { jokerFace } from "./jokerFace"
+import { GameError, loadGame, startGame, runSession, type Face, type Game, type Move, type Offer } from "../api"
+import { jokerFace, warmShop } from "./jokerFace"
 import { Rules } from "./Rules"
 import { feedback } from "./feedback"
 import { FLEE_LIMIT, weaponWarning } from "./combat"
@@ -19,7 +19,7 @@ import './cards.css'
 
 import { tiltCard, resetTilt } from './tilt'
 
-const sheets = import.meta.glob<string>('../../art/scoundral/*.png', { eager: true, import: 'default' })
+const sheets = import.meta.glob<string>('../../art/scoundral/*.webp', { eager: true, import: 'default' })
 const names = {
   hearts: 'Medicine Vial|Herbal Tonic|Healing Potion|Crimson Flask|Restoration Draught|Enchanted Elixir|Phoenix Tears|Divine Nectar|Elixir of Life',
   diamonds: "Rusty Dagger|Hunter’s Sling|Iron Hatchet|Ranger’s Bow|War Hammer|Paladin’s Greatsword|Infernal Greataxe|Artemis’ Bow|Excalibur",
@@ -43,7 +43,7 @@ const cards = (Object.keys(names) as (keyof typeof names)[]).flatMap(suit =>
     const w=xs[col+1]-x-(col===xs.length-2?0:monster?18:22)
     const h=ys[row+1]-y-(row===2?0:monster?28:36)
     return {id: suit + "-" + (i+2),name,suit,monster,value:i+2,style:{
-      backgroundImage:'url('+sheets['../../art/scoundral/'+suit+'.png']+')',
+      backgroundImage:'url('+sheets['../../art/scoundral/'+suit+'.webp']+')',
       backgroundSize:(monster?1402:1024)*100/w+'% '+(monster?1122:1536)*100/h+'%',
       backgroundPosition:x*100/((monster?1402:1024)-w)+'% '+y*100/((monster?1122:1536)-h)+'%',
     }}
@@ -56,6 +56,8 @@ function face(card: Face | Offer): Card {
 
 export default function Cards({ initial, enter }: { initial: Game, enter: (game: Game) => void }) {
   const [snapshot, setSnapshot] = useState(initial)
+  const [run] = useState(() => runSession(initial))
+  useEffect(warmShop, [])
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
   const [notice, setNotice] = useState('')
@@ -132,7 +134,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     location.replace(returnRoom ? '/play/room:' + returnRoom : '/')
   }
   function applyRemote(next: Game) {
-    if (next.version === snapshot.version && next.status === snapshot.status) return
+    run.reset(next)
     inventory.current?.close()
     escapeDialog.current?.close()
     downgrade.current?.close()
@@ -142,14 +144,16 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   }
 
   const synchronize = useEffectEvent(async (signal: AbortSignal) => {
-    if (locked.current || over || document.hidden) return
+    if (locked.current || over || (document.hidden && !run.dirty())) return
     locked.current = true
     setPending(true)
     try {
-      const next = await loadGame(snapshot.roomId, signal)
-      if (!signal.aborted) applyRemote(next)
+      const dirty = run.dirty()
+      const next = dirty ? await run.flush() : await loadGame(snapshot.roomId, signal)
+      if (!signal.aborted && (dirty || next.version !== snapshot.version || next.status !== snapshot.status)) applyRemote(next)
     } catch (error) {
       if (signal.aborted) return
+      if (error instanceof GameError) applyRemote(run.confirmed())
       if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
         location.replace('/?session=lost')
       } else {
@@ -167,6 +171,8 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       window.addEventListener('pagehide', save)
       return () => window.removeEventListener('pagehide', save)
     }
+    const save = () => { void run.flush().catch(() => { /* Reconcile on reload. */ }) }
+    window.addEventListener('pagehide', save)
     const controller = new AbortController()
     const sync = () => void synchronize(controller.signal)
     window.addEventListener('online', sync)
@@ -175,13 +181,14 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     document.addEventListener('visibilitychange', sync)
     if (!navigator.onLine) sync()
     return () => {
+      window.removeEventListener('pagehide', save)
       controller.abort()
       window.removeEventListener('online', sync)
       window.removeEventListener('offline', sync)
       window.removeEventListener('focus', sync)
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [practice])
+  }, [practice, run])
 
   async function restart() {
     if (locked.current) return
@@ -218,31 +225,47 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     osc.start();osc.stop(ctx.currentTime+.15)
   }
   function clear(){select(undefined)}
-  async function send(move: Move) {
+  function send(move: Move) {
     if (locked.current || over) return
     if (practice) {
       const next = practice.play(move)
       if (!next) return
       clear()
-      if (next.status === 'WON' && !await confirmPracticeSave()) return
+      if (next.status === 'WON') {
+        return confirmPracticeSave().then(saved => {
+          if (!saved) return
+          setSnapshot(next)
+          return next.state
+        })
+      }
       setSnapshot(next)
       return next.state
     }
+    const result = run.play(snapshot, move)
+    if (!result) return
+    clear()
+    if (!(result instanceof Promise)) {
+      setSnapshot(result)
+      return result.state
+    }
+    return confirmRun(result).then(next => next?.state)
+  }
+
+  async function confirmRun(request: Promise<Game>) {
     locked.current = true
     setPending(true)
     try {
-      const next = await submit(snapshot, move)
+      const next = await request
       setSnapshot(next)
-      clear()
-      return next.state
+      return next
     } catch (error) {
-      if (error instanceof GameError && error.game) {
-        applyRemote(error.game)
-        if (error.game.status === 'ACTIVE') notify('This run changed in another tab. The latest room is now shown.')
+      if (error instanceof GameError) applyRemote(run.confirmed())
+      if (error instanceof GameError && error.message === 'STALE_VERSION') {
+        if (error.game?.status === 'ACTIVE') notify('This run changed in another tab. The latest room is now shown.')
       } else if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
         location.replace('/?session=lost')
       } else if (error instanceof GameError) {
-        notify('That move is unavailable. Choose another action.')
+        notify('The moves could not be saved. The last confirmed position is shown.')
       } else {
         notify('Could not confirm the move. Reload to check your saved game.')
       }
@@ -251,6 +274,10 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       setPending(false)
     }
   }
+  async function saveBeforeLeaving() {
+    return !run.dirty() || !!await confirmRun(run.flush())
+  }
+
   async function act(action:'Flee'|'Drink'|'Store'|'Equip'|'Strike'|'Punch',card=selected, purchase=false){
     let move: Move
     if (action === 'Flee') move = { type: 'FLEE' }
@@ -260,7 +287,9 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       const types = { Drink: 'DRINK', Store: 'STORE', Equip: 'EQUIP', Strike: 'STRIKE', Punch: 'PUNCH' } as const
       move = { type: types[action], cardId: card.id }
     }
-    const next = await send(move)
+    // Start local feedback before React removes the played card from the hand.
+    const result = send(move)
+    const next = result instanceof Promise ? await result : result
     if (!next) return
     const reward = Math.max(0, next.gold - game.gold)
     const index = card ? room.indexOf(card) : -1
@@ -312,7 +341,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       }}/>}
     <aside className="utilities" inert={pending}>
       {tutorial ? <button className="exit-lesson" onClick={leaveTutorial}>Exit tutorial</button> :
-      <button aria-label="Main menu" title="Main menu" onClick={() => location.assign('/')}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
+      <button aria-label="Main menu" title="Main menu" onClick={async () => { if (await saveBeforeLeaving()) location.assign('/') }}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
       <button aria-label="Sound" aria-pressed={sound} onClick={()=>setSound(!sound)}><Icon name="sound"/></button>
       <button aria-label="How to play" onClick={() => (tutorial || over ? rules : prompt).current?.showModal()}>?</button>
       {!tutorial && <Leaderboard />}
@@ -341,7 +370,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
         <h1>{over ? 'Tutorial complete' : lesson ? `Tutorial · ${game.actions + 1} / ${lessons.length}` : 'Final challenge'} · Room {round}</h1>
         {lesson?.hint ?? (over ? 'Your practice is saved.' : `Finish this room on your own. ${3 - turn} ${turn === 2 ? 'action' : 'actions'} left. Choose your cards or use your bag.`)}
       </div> : <h1>Room {String(round).padStart(2,'0')}</h1>}
-      <div className="hand">{room.map((c,i)=><button data-blocked={c.monster && c.value > limit} key={c.name} style={{animationDelay: ((round === 1 ? 1350 : 0) + i * 300) + "ms"}} aria-label={c.name+', '+c.value+' of '+c.suit} aria-pressed={selected===c} data-guide={target === c.id} disabled={over || (!!lesson && target !== c.id)}
+      <div className="hand">{room.map((c,i)=><button data-blocked={c.monster && c.value > limit} key={c.name} style={{animationDelay: i * 90 + "ms"}} aria-label={c.name+', '+c.value+' of '+c.suit} aria-pressed={selected===c} data-guide={target === c.id} disabled={over || (!!lesson && target !== c.id)}
         onPointerEnter={tiltCard} onPointerMove={tiltCard}
         onPointerLeave={resetTilt} onPointerCancel={resetTilt}
         onClick={()=>{ping();select(selected===c?undefined:c)}}><span style={c.style}/></button>)}</div>
@@ -440,7 +469,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       <h2 id="practice-title">Try the tutorial?</h2>
       <p>Practice in a separate room. Your game stays saved, and you can pick up the tutorial where you left off.</p>
       <div className="practice-options">
-        <TutorialButton enter={enter} />
+        <TutorialButton enter={enter} beforeStart={saveBeforeLeaving} />
         <button onClick={() => { prompt.current?.close(); rules.current?.showModal() }}>Read rules</button>
         <button onClick={() => prompt.current?.close()}>Back to game</button>
       </div>

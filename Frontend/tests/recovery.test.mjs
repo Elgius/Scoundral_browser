@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadGame, submit } from '../src/api.ts'
+import { loadGame, runSession, submit } from '../src/api.ts'
 import { currentRecovery, retryAfter, retryDelay } from '../src/recovery.ts'
 
 const game = { roomId: 'room1', version: 3, status: 'ACTIVE' }
@@ -102,4 +102,117 @@ test('tutorial reload retries a lost checkpoint response before saving the next 
   assert.deepEqual(sent, batches)
   assert.equal(restored.version, 2)
   assert.equal(values.has(pending), false)
+})
+
+const opening = {
+  ...game, state: {
+    room: [
+      { id: 'diamonds-7', value: 7, suit: 'diamonds', monster: false },
+      { id: 'clubs-9', value: 9, suit: 'clubs', monster: true },
+      { id: 'hearts-3', value: 3, suit: 'hearts', monster: false },
+      { id: 'spades-4', value: 4, suit: 'spades', monster: true },
+    ],
+    remainingCards: 40, bag: [], offers: [], shopping: false, actions: 0,
+    hp: 20, limit: null, weapon: 0, escapes: 3, round: 1, turn: 0, drank: false, gold: 0,
+  },
+}
+const equip = { type: 'EQUIP', cardId: 'diamonds-7' }
+const strike = { type: 'STRIKE', cardId: 'clubs-9' }
+const drink = { type: 'DRINK', cardId: 'hearts-3' }
+
+test('a room plays locally until the deal and saves exactly one ordered checkpoint', async t => {
+  const values = storage(t)
+  const run = runSession(opening)
+  const saved = { ...opening, version: 4 }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ game: saved }))
+  const armed = run.play(opening, equip)
+  assert.equal(armed.state.weapon, 7)
+  const hit = run.play(armed, strike)
+  assert.equal(hit.state.hp, 18)
+  assert.equal(hit.state.gold, 9)
+  assert.equal(hit.state.remainingCards, 40)
+  assert.equal('deck' in hit.state, false)
+  assert.equal(fetch.mock.callCount(), 0)
+  const draft = JSON.parse(values.get(key))
+  assert.deepEqual(draft.moves, [equip, strike])
+  const pending = run.play(hit, drink)
+  assert.equal(run.flush(), pending)
+  assert.equal(run.play(hit, drink), undefined)
+  assert.deepEqual(await pending, saved)
+  assert.equal(fetch.mock.callCount(), 1)
+  const options = fetch.mock.calls[0].arguments[1]
+  assert.deepEqual(JSON.parse(options.body), { ...draft, moves: [equip, strike, drink] })
+  assert.equal(options.keepalive, true)
+  assert.equal(values.has(key), false)
+})
+
+test('partial run reload resends the saved draft including its original ID', async t => {
+  const values = storage(t)
+  const run = runSession(opening)
+  run.play(opening, equip)
+  const draft = values.get(key)
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    if (!options.body) return Response.json({ game: opening })
+    assert.equal(options.body, draft)
+    return Response.json({ game: { ...opening, version: 4 } })
+  })
+  assert.equal((await loadGame(game.roomId, new AbortController().signal)).version, 4)
+  assert.equal(values.has(key), false)
+})
+
+test('conflicts discard the entire draft and restore the authoritative game', async t => {
+  const values = storage(t)
+  const run = runSession(opening)
+  const remote = { ...opening, version: 4 }
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: 'STALE_VERSION', game: remote }, { status: 409 }))
+  const armed = run.play(opening, equip)
+  await assert.rejects(run.play(armed, { type: 'FLEE' }), /STALE_VERSION/)
+  assert.deepEqual(run.confirmed(), remote)
+  assert.equal(run.dirty(), false)
+  assert.equal(values.has(key), false)
+})
+
+test('shop opening and lethal moves require server confirmation', async t => {
+  storage(t)
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ game: opening }))
+  for (const changes of [{ actions: 9 }, { hp: 9 }]) {
+    const start = { ...opening, state: { ...opening.state, ...changes } }
+    const pending = runSession(start).play(start, { type: 'PUNCH', cardId: 'clubs-9' })
+    assert.ok(pending instanceof Promise)
+    await pending
+  }
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('shop purchases and closing the shop share a checkpoint with the next moves', async t => {
+  const values = storage(t)
+  const offer = { id: 'joker-10-diamonds-0', suit: 'diamonds', value: 11, price: 22,
+    monster: false, name: 'Dagger', index: 0 }
+  const shop = { ...opening, state: { ...opening.state, shopping: true, gold: 30, actions: 10,
+    offers: [offer, { ...offer, id: 'joker-10-diamonds-1', index: 1 }] } }
+  const run = runSession(shop)
+  const purchase = { type: 'PURCHASE', cardId: offer.id, mode: 'STORE' }
+  const close = { type: 'CLOSE_SHOP' }
+  const bought = run.play(shop, purchase)
+  assert.equal(bought.state.gold, 8)
+  assert.equal(bought.state.bag[0].id, offer.id)
+  const closed = run.play(bought, close)
+  assert.equal(closed.state.shopping, false)
+  assert.equal(closed.state.turn, 0)
+  const armed = run.play(closed, equip)
+  assert.equal(armed.state.turn, 1)
+  assert.deepEqual(JSON.parse(values.get(key)).moves, [purchase, close, equip])
+})
+
+test('when storage is disabled each move waits for confirmation', async t => {
+  storage(t)
+  sessionStorage.setItem = () => { throw new Error('storage blocked') }
+  const run = runSession(opening)
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ game: opening }))
+  const result = run.play(opening, equip)
+  assert.ok(result instanceof Promise)
+  await result
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(run.dirty(), false)
 })

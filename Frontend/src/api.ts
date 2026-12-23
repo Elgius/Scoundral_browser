@@ -1,5 +1,5 @@
 import { resumeTutorial } from './tutorialSave.ts'
-import type { Move } from './cards/engine'
+import { resolve, type Move } from './cards/engine.ts'
 import { GameError, read, recover, write } from './recovery.ts'
 export { GameError, type Move }
 
@@ -53,7 +53,8 @@ async function request(path: string, body?: object, signal?: AbortSignal): Promi
   return data.game
 }
 
-type Command = Move & { actionId: string, version: number }
+type Checkpoint = { actionId: string, version: number, moves: Move[] }
+type Command = Checkpoint | (Move & { actionId: string, version: number })
 const pendingKey = (id: string) => 'scoudral:pending:' + id
 
 async function dispatch(id: string, command: Command, signal?: AbortSignal) {
@@ -73,6 +74,52 @@ async function dispatch(id: string, command: Command, signal?: AbortSignal) {
 
 export function submit(game: Game, move: Move) {
   return dispatch(game.roomId, { ...move, actionId: crypto.randomUUID(), version: game.version })
+}
+
+// Only predict moves that depend entirely on the visible cards. The server
+// supplies draws, shop stock and final scores, and validates each checkpoint.
+export function runSession(initial: Game) {
+  let confirmed = initial
+  let draft: Checkpoint | undefined
+  let saving: Promise<Game> | undefined
+
+  function reset(game: Game) {
+    draft = undefined
+    confirmed = game
+    return game
+  }
+
+  function flush() {
+    if (!draft) return Promise.resolve(confirmed)
+    return saving ??= dispatch(confirmed.roomId, draft).then(reset, error => {
+      if (error instanceof GameError) reset(error.game ?? confirmed)
+      throw error
+    }).finally(() => { saving = undefined })
+  }
+
+  function play(game: Game, move: Move) {
+    if (saving || game.status !== 'ACTIVE') return
+    const { remainingCards, ...visible } = game.state
+    // A flee always needs a real deck. Never display a simulated deal.
+    const result = move.type === 'FLEE' ? null : resolve({ ...visible, deck: [] }, move, () => [])
+    if (result && 'error' in result) return
+    draft ??= { actionId: crypto.randomUUID(), version: confirmed.version, moves: [] }
+    draft.moves.push(move)
+    if (!result || result.status !== 'ACTIVE' || result.state.round !== visible.round ||
+        (!visible.shopping && result.state.shopping) || draft.moves.length >= 8) return flush()
+
+    const key = pendingKey(game.roomId)
+    const serialized = JSON.stringify(draft)
+    write(key, serialized)
+    // If storage is unavailable, confirm now instead of risking a lost draft.
+    if (read(key) !== serialized) return flush()
+    const { deck, ...state } = result.state
+    // A local projection cannot contain any newly dealt cards.
+    if (deck.length) return flush()
+    return { ...game, state: { ...state, offers: state.offers ?? [], remainingCards } }
+  }
+
+  return { play, flush, reset, confirmed: () => confirmed, dirty: () => !!draft }
 }
 
 async function reconcile(game: Game, signal?: AbortSignal) {

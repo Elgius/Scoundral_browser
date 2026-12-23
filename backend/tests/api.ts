@@ -136,6 +136,29 @@ test.get('/', async c => {
       const log = await tx.gameLedger.findMany({ where: { roomId: moved.roomId }, orderBy: { sequence: 'asc' } })
       check(log.map(e => e.type).join() === 'GAME_STARTED,ROOM_DEALT,ACTION_ACCEPTED,ROOM_ESCAPED,ROOM_DEALT,ACTION_ACCEPTED,GAME_ABANDONED', 'action ledger')
       check(log.every((e, i) => e.sequence === i + 1 && e.endedAt), 'sequence and final metadata')
+      const seed = opening()
+      const ids = ['diamonds-7', 'clubs-9', 'hearts-3', 'spades-4']
+      const batchGame = await tx.game.create({ data: {
+        ...seed, playerId: stored.playerId, currentState: {
+          ...seed.currentState, room: ids.map(id => seed.initialDeck.find(card => card.id === id)!),
+          deck: seed.initialDeck.filter(card => !ids.includes(card.id)),
+        },
+      } })
+      const batchUrl = 'games/' + batchGame.roomId + '/actions'
+      const moves = [{ type: 'EQUIP', cardId: ids[0] }, { type: 'STRIKE', cardId: ids[1] },
+        { type: 'DRINK', cardId: ids[2] }]
+      await request(batchUrl, 422, cookie, checkpoint(0, [moves[0], moves[0]]))
+      await request(batchUrl, 422, cookie, checkpoint(0, [...moves, { type: 'FLEE' }]))
+      check(await tx.gameEvent.count({ where: { gameId: batchGame.id } }) === 2, 'failed batches leave no events')
+      const batch = checkpoint(0, moves)
+      const dealt = (await request(batchUrl, 200, cookie, batch)).game!
+      check(dealt.version === 1 && dealt.state.round === 2 && dealt.state.actions === 3 &&
+        dealt.state.hp === 20 && dealt.state.gold === 9 && dealt.state.remainingCards === 37, 'checkpoint deal')
+      check((await request(batchUrl, 200, cookie, batch)).game?.version === 1, 'batch retry')
+      await request(batchUrl, 409, cookie, { ...batch, moves: moves.slice(0, 2) })
+      const accepted = await tx.gameEvent.findMany({ where: { gameId: batchGame.id, type: 'ACTION_ACCEPTED' } })
+      check(accepted.length === 3 && new Set(accepted.map(e => e.actionId)).size === 3, 'one ledger ID per move')
+      await request(batchUrl, 200, cookie, { ...end, actionId: crypto.randomUUID() })
       // Seed a near-final room so the whole shop and end-of-run flow is deterministic.
       for (const hp of [4, 5]) {
         const setup = opening()

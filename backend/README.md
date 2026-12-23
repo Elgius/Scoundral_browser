@@ -67,8 +67,16 @@ integration tests. They roll back all database fixtures.
 ## Gameplay
 
 Send JSON to `POST /api/games/:roomId/actions` using the guest cookie. Generate
-a fresh UUID per decision and use the latest game version. For example, to
-equip a visible diamond on the first turn, send
+a fresh UUID per checkpoint and use the latest confirmed game version. Send
+one to eight ordered moves. The server validates all moves before writing any
+events and advances the version once per checkpoint. A deal, shop opening or
+game-ending move must come last. Each move retains its own ledger ID.
+
+```json
+{"actionId":"c88a1070-270e-410f-aa38-401350aff105","version":0,"moves":[{"type":"EQUIP","cardId":"diamonds-7"},{"type":"STRIKE","cardId":"clubs-9"}]}
+```
+
+The legacy single-move format also works.
 
 ```json
 {"actionId":"c88a1070-270e-410f-aa38-401350aff105","version":0,"type":"EQUIP","cardId":"diamonds-7"}
@@ -87,8 +95,7 @@ equip a visible diamond on the first turn, send
 
 Only PURCHASE, CLOSE_SHOP and ABANDON are available during a shop visit.
 The server persists offers when the shop opens after 10 actions, then after waits of 15, 20 and so on. Storing
-a purchase and closing the shop each advance the version without spending
-a turn. The server computes all costs and damage. When the game ends, the finish_run_v1 trigger computes Game.score and
+a purchase and closing the shop cost no turns. The server computes all costs and damage. When the game ends, the finish_run_v1 trigger computes Game.score and
 Game.summary from the ledger and final state in the same transaction.
 Both fields are null until a win or loss. The owner receives both on game
 reads, final actions and retries.
@@ -134,9 +141,9 @@ to resume the current game skips this cooldown. HTTP 429 includes Retry-After
 in seconds. Edge limits use a conservative full minute, and the creation
 cooldown reports its remaining seconds.
 
-The browser stores the pending command per room and any retry deadline in
+The browser stores the pending checkpoint per room and any retry deadline in
 sessionStorage. After a reload, it reads the current game before resubmitting
-a matching command. If the version advanced or the game ended, it uses the
+a matching checkpoint. If the version advanced or the game ended, it uses the
 server snapshot instead. Storage restrictions can prevent recovery across a
 reload. In-memory retries still use the same action ID. A healthy visible game
 does not poll. Network changes and returning to the tab trigger a state check.

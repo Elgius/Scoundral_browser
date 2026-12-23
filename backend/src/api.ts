@@ -1,6 +1,6 @@
 import { limited } from './rateLimit'
 import { finished, lessonVersion, practice, publicTutorial, teach } from './tutorial'
-import { parseCheckpoint, parseCommand, resolve } from './actions'
+import { parseCheckpoint, resolve } from './actions'
 import { Hono } from 'hono'
 import type { Game, Prisma } from './generated/prisma/client'
 import { opening, publicGame, type GameState } from './game'
@@ -138,7 +138,7 @@ api.get('/games/:roomId', async c => {
 })
 
 api.post('/games/:roomId/actions', async c => {
-  const command = parseCommand(await c.req.json().catch(() => null))
+  const command = parseCheckpoint(await c.req.json().catch(() => null))
   if (!command) return c.json({ error: 'INVALID_ACTION' }, 400)
 
   const db = c.var.tx
@@ -147,25 +147,25 @@ api.post('/games/:roomId/actions', async c => {
 
   // Keep the lock through event insertion and snapshot update. All writers
   // acquire the player lock first, including replacement in POST /games.
-  const [game] = await db.$queryRaw<Game[]>`
-    SELECT * FROM "Game"
-    WHERE "roomId" = ${c.req.param('roomId')} AND "playerId" = ${playerId}::uuid
-    FOR UPDATE`
+  const { actionId, moves } = command
+  const intents = moves.map(({ actionId: _, ...intent }) => intent)
+  // The first event binds the retry ID to the entire ordered checkpoint.
+  // Preserve the original payload for single-action clients.
+  const first = intents.length === 1 ? intents[0] : { ...intents[0], following: intents.slice(1) }
+  type LockedGame = Game & { lastSequence: number, replay: boolean | null }
+  const [game] = await db.$queryRaw<LockedGame[]>`
+    SELECT g.*,
+      (SELECT e.sequence FROM "GameEvent" e WHERE e."gameId" = g.id
+        ORDER BY e.sequence DESC LIMIT 1) AS "lastSequence",
+      (SELECT e.type = 'ACTION_ACCEPTED' AND e.payload = ${JSON.stringify(first)}::jsonb
+        FROM "GameEvent" e WHERE e."gameId" = g.id AND e."actionId" = ${actionId}::uuid
+        ORDER BY e.sequence LIMIT 1) AS replay
+    FROM "Game" g
+    WHERE g."roomId" = ${c.req.param('roomId')} AND g."playerId" = ${playerId}::uuid
+    FOR UPDATE OF g`
   if (!game) return c.json({ error: 'GAME_NOT_FOUND' }, 404)
-
-  const { actionId, ...intent } = command
-  const previous = await db.gameEvent.findFirst({
-    where: { gameId: game.id, actionId }, orderBy: { sequence: 'asc' },
-    select: { type: true, payload: true },
-  })
-  if (previous) {
-    const payload = previous.payload as Prisma.JsonObject
-    if (previous.type !== 'ACTION_ACCEPTED' ||
-        Object.entries(intent).some(([key, value]) => payload[key] !== value)) {
-      return c.json({ error: 'ACTION_ID_REUSED' }, 409)
-    }
-    return c.json({ game: publicGame(game), replayed: true })
-  }
+  if (game.replay === false) return c.json({ error: 'ACTION_ID_REUSED', game: publicGame(game) }, 409)
+  if (game.replay) return c.json({ game: publicGame(game), replayed: true })
   const current = publicGame(game)
   if (current.status !== 'ACTIVE') return c.json({ error: 'GAME_CLOSED', game: current }, 409)
   if (command.version !== game.version) return c.json({ error: 'STALE_VERSION', game: current }, 409)
@@ -173,28 +173,34 @@ api.post('/games/:roomId/actions', async c => {
     return c.json({ error: 'UNSUPPORTED_RULES' }, 409)
   }
 
-  const state = game.currentState as GameState
-  const outcome = resolve(state, command)
-  if ('error' in outcome) return c.json(outcome, 422)
-
-  const last = await db.gameEvent.findFirstOrThrow({
-    where: { gameId: game.id }, orderBy: { sequence: 'desc' }, select: { sequence: true },
-  })
-  const events = [
-    { type: 'ACTION_ACCEPTED', roomNumber: state.round, payload: intent },
-    ...outcome.events,
-  ]
-  await db.gameEvent.createMany({
-    data: events.map((event, index) => ({
-      ...event, gameId: game.id, actionId, sequence: last.sequence + 1 + index,
-    })),
-  })
+  let state = game.currentState as GameState
+  let status: Game['status'] = 'ACTIVE'
+  const events: Prisma.GameEventCreateManyInput[] = []
+  for (const [index, move] of moves.entries()) {
+    const outcome = resolve(state, move)
+    if ('error' in outcome) return c.json({ ...outcome, game: current }, 422)
+    // Never allow a batch to guess hidden draws or play past game over.
+    if (index < moves.length - 1 && (outcome.status !== 'ACTIVE' ||
+        outcome.state.round !== state.round || (!state.shopping && outcome.state.shopping))) {
+      return c.json({ error: 'CHECKPOINT_REQUIRED', game: current }, 422)
+    }
+    const moveId = index === 0 ? actionId : crypto.randomUUID()
+    for (const event of [
+      { type: 'ACTION_ACCEPTED', roomNumber: state.round, payload: index === 0 ? first : intents[index] },
+      ...outcome.events,
+    ]) {
+      events.push({ ...event, gameId: game.id, actionId: moveId, sequence: game.lastSequence + events.length + 1 })
+    }
+    state = outcome.state
+    status = outcome.status
+  }
+  await db.gameEvent.createMany({ data: events })
   const now = new Date()
   const updated = await db.game.update({
     where: { id: game.id, version: command.version },
     data: {
-      currentState: outcome.state, version: { increment: 1 }, status: outcome.status,
-      lastActionAt: now, endedAt: outcome.status === 'ACTIVE' ? null : now,
+      currentState: state, version: { increment: 1 }, status,
+      lastActionAt: now, endedAt: status === 'ACTIVE' ? null : now,
     },
   })
   return c.json({ game: publicGame(updated), replayed: false })
