@@ -4,6 +4,13 @@
 .menu h1::before,.menu h1::after {display:none}
 .menu h1 span {display:block;font-size:.55em;letter-spacing:.16em;padding-left:.16em;margin-top:.23em;color:var(--gold)}
 .menu>p {margin:0}
+.menu .game-version {
+  position:absolute;
+  left:max(1rem,env(safe-area-inset-left));
+  bottom:max(.75rem,env(safe-area-inset-bottom));
+  font-size:20px;
+  color:#cbb9e6;
+}
 .menu>button,.menu>a {display:grid;place-items:center;text-decoration:none;color:var(--paper);width:min(80vw,270px);padding:.28em;background:#4b3074;border:3px solid #b383df;border-radius:5px;box-shadow:0 4px #281837,0 6px 0 3px #120921,inset 0 -4px #341e56}
 .menu>button:first-of-type {color:#341428;text-shadow:0 2px #ffdf83;border-color:#ffec99;background:#ffbd44;box-shadow:0 4px #783718,0 6px 0 3px #120921,inset 0 -4px #de751c}
 .menu>button:disabled {opacity:.65}
@@ -36,4 +43,20 @@
 
 @media (min-width:541px) and (max-width:680px) {
   .dungeon .shop-status {font-size:clamp(18px,3.4vw,23px)}
+}
+
+.game-version button {min-height:32px}
+.game-version button:is(:hover,:focus-visible) {color:var(--gold);text-decoration:underline}
+.dungeon dialog.whats-new {
+  width:min(92vw,460px);max-height:90svh;padding:1em;
+  font-size:clamp(20px,5vw,25px);border-radius:8px;box-shadow:0 6px var(--ink);
+}
+.whats-new h2 {margin:0;color:var(--gold);font-size:1.45em;font-weight:400}
+.whats-new dl {text-align:left;margin:.8em 0 1em}
+.whats-new dl div + div {margin-top:.65em;padding-top:.65em;border-top:2px solid #493661}
+.whats-new dt {color:var(--gold);font-size:1.1em}
+.whats-new dd {margin:.15em 0 0;color:#eee4ff}
+.dungeon dialog.whats-new button {
+  margin:auto;min-width:6em;background:var(--gold);color:var(--ink);
+  text-shadow:none;box-shadow:inset 0 -4px #e69a41,0 4px var(--ink);
 }

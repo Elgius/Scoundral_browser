@@ -1,3 +1,4 @@
+import { WhatsNew } from './WhatsNew'
 import { Leaderboard } from './cards/Leaderboard'
 import { useEffect, useRef, useState } from 'react'
 import { activeGame, GameError, loadGame, startGame, type Game } from './api'
@@ -97,7 +98,10 @@ export default function App() {
       <button disabled={busy} onClick={() => play()}>{busy ? 'Opening…' : 'Play'}</button>
     </>}
     {!roomId && location.pathname === '/' &&
-        <button disabled={busy} onClick={() => help.current?.showModal()}>Help</button>}
+      <>
+        <button disabled={busy} onClick={() => help.current?.showModal()}>Help</button>
+        <WhatsNew />
+      </>}
     <Rules enter={enter} dialog={help} back="Back to menu" />
   </main>
 }
