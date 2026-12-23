@@ -1,34 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import weapons from '../../art/jokers/weapons-dark.png'
-import potions from '../../art/jokers/potions-dark.png'
-import { stockShop } from './economy'
+import { jokerFace } from './jokerFace'
 import { tiltCard, resetTilt } from './tilt'
 import './shop.css'
 import { Icon } from './Icon'
 
-// The two painted sheets have slightly different row boundaries.
-function offers() {
-  return stockShop().map(item => {
-    const weapon = item.suit === 'diamonds'
-    const rows = weapon ? [18, 726, 1508] : [18, 764, 1512]
-    const row = Math.floor(item.index / 2)
-    const x = item.index % 2 ? 521 : 10
-    const y = rows[row]
-    const width = 492
-    const height = rows[row + 1] - y - (row ? 0 : 16)
-    return {
-      ...item, monster: false,
-      style: {
-        backgroundImage: `url(${weapon ? weapons : potions})`,
-        backgroundSize: `${102400 / width}% ${153600 / height}%`,
-        backgroundPosition: `${100 * x / (1024 - width)}% ${100 * y / (1536 - height)}%`,
-      },
-    }
-  })
-}
-
-type Offer = ReturnType<typeof offers>[number]
+type Offer = ReturnType<typeof jokerFace>
 type Props = {
+  tutorial?: boolean
+  stock: Offer[]
+  pending: boolean
   gold: number
   hp: number
   drank: boolean
@@ -36,11 +16,10 @@ type Props = {
   onBuy: (item: Offer, store: boolean) => void
 }
 
-export function Shop({ gold, hp, drank, onClose, onBuy }: Props) {
+export function Shop({ tutorial, stock, pending, gold, hp, drank, onClose, onBuy }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [stock, setStock] = useState(offers)
   const [choice, choose] = useState(0)
-  const item = stock[choice]
+  const item = stock[choice] ?? stock[0]
   const weapon = item.suit === 'diamonds'
   const poor = gold < item.price
   const blocked = !weapon && (drank || hp === 20)
@@ -49,17 +28,16 @@ export function Shop({ gold, hp, drank, onClose, onBuy }: Props) {
 
   function store() {
     onBuy(item, true)
-    if (stock.length === 1) return onClose()
-    setStock(stock.filter(entry => entry !== item))
     choose(0)
   }
 
-  return <dialog className="shop" ref={dialog} aria-labelledby="shop-title" onCancel={onClose}>
+  return <dialog className="shop" ref={dialog} aria-labelledby="shop-title" onCancel={event => { event.preventDefault(); if (!pending) onClose() }}>
     <header>
       <span className="wallet" aria-live="polite"><Icon name="coin"/>{gold} Gold</span>
       <h2 id="shop-title">Joker <em>Shop</em></h2>
-      <button onClick={onClose} aria-label="Close shop">×</button>
+      <button onClick={onClose} disabled={pending} aria-label="Close shop">×</button>
     </header>
+    {tutorial && <div className="shop-lesson">Store for 0 actions or use now for 1 and leave. The next shop opens in 15 actions.</div>}
     <div className="stock">
       {stock.map((card, i) => <button key={card.name} aria-pressed={choice === i}
         aria-label={`${card.name}, ${card.value} ${card.suit === 'diamonds' ? 'attack' : 'HP'}, ${card.price} gold`}
@@ -81,7 +59,8 @@ export function Shop({ gold, hp, drank, onClose, onBuy }: Props) {
           ? drank ? 'Already drank this room' : 'Full health'
           : <><Icon name="coin"/>{item.price} gold</>}</small>
       </div>
-      <div className="buy">
+      <div className="shop-actions" inert={pending}>
+        <button className="quit-shop" onClick={onClose}>{pending ? 'Saving…' : 'Quit Shop'}</button>
         <button disabled={poor || blocked} onClick={() => onBuy(item, false)}>
           Buy &amp; {weapon ? 'Equip' : 'Drink'}<small>1 action</small>
         </button>

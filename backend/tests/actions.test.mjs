@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { opening } from '../src/game.ts'
+import { parseCommand, resolve } from '../src/actions.ts'
+
+const deck = opening().initialDeck
+const card = id => deck.find(c => c.id === id)
+function fixture(ids, changes = {}) {
+  return { ...opening().currentState, room: ids.map(card), deck: deck.filter(c => !ids.includes(c.id)), ...changes }
+}
+function play(state, type, cardId, mode) {
+  const before = structuredClone(state)
+  const result = resolve(state, { type, cardId, mode })
+  assert.deepEqual(state, before)
+  assert.ok(!result.error, result.error)
+  return result.state
+}
+
+test('only accept complete commands without client-supplied outcomes', () => {
+  const cmd = { type: 'PURCHASE', mode: 'STORE', cardId: 'offer', version: 0, actionId: crypto.randomUUID() }
+  assert.deepEqual(parseCommand(cmd), cmd)
+  for (const bad of [{ price: 0 }, { version: -1 }, { version: 1.1 }, { actionId: 'x' },
+    { type: 'STORE' }, { type: 'UNKNOWN' }, { mode: 'invalid' }, { cardId: '' }]) {
+    assert.equal(parseCommand({ ...cmd, ...bad }), null)
+  }
+})
+
+test('weapon wear is inclusive, punches preserve wear and remaining cards carry forward', () => {
+  let s = fixture(['diamonds-7', 'clubs-9', 'spades-9', 'clubs-11'])
+  assert.equal(resolve(s, { type: 'STRIKE', cardId: 'clubs-9' }).error, 'CANNOT_STRIKE')
+  s = play(s, 'EQUIP', 'diamonds-7')
+  s = play(s, 'STRIKE', 'clubs-9')
+  assert.equal(s.hp, 18)
+  assert.equal(resolve(s, { type: 'STRIKE', cardId: 'clubs-11' }).error, 'CANNOT_STRIKE')
+  s = play(s, 'STRIKE', 'spades-9')
+  assert.equal(s.round, 2)
+  assert.equal(s.room.length, 4)
+  assert.equal(s.room[0].id, 'clubs-11')
+  s = play(s, 'PUNCH', 'clubs-11')
+  assert.equal(s.limit, 9)
+  assert.equal(s.hp, 5)
+  assert.equal(s.gold, 29)
+})
+
+test('potions cost actions, cap health and reset after escaping', () => {
+  let s = fixture(['hearts-5', 'hearts-7', 'clubs-2', 'diamonds-4'], { hp: 19 })
+  s = play(s, 'STORE', 'hearts-5')
+  assert.equal(resolve(s, { type: 'STORE', cardId: 'hearts-5' }).error, 'INVALID_CARD')
+  s = play(s, 'DRINK', 'hearts-5')
+  assert.equal(s.bag.length, 0)
+  assert.equal(s.hp, 20)
+  assert.equal(s.turn, 2)
+  assert.equal(resolve(s, { type: 'DRINK', cardId: 'hearts-7' }).error, 'ALREADY_DRANK')
+  const next = play(s, 'FLEE')
+  assert.deepEqual(next.deck.slice(-3), s.room)
+  assert.equal(next.drank, false)
+  assert.equal(next.turn, 0)
+  assert.equal(next.actions, 3)
+  assert.equal(resolve({ ...s, escapes: 0 }, { type: 'FLEE' }).error, 'CANNOT_FLEE')
+  assert.equal(resolve({ ...s, deck: [] }, { type: 'FLEE' }).error, 'CANNOT_FLEE')
+})
+
+test('shop stock, spending, bag weapons, immediate use and close', () => {
+  let s = play(fixture(['clubs-2'], { actions: 9, gold: 60 }), 'FLEE')
+  assert.equal(s.shopping, true)
+  assert.equal(new Set(s.offers.map(o => o.id)).size, 4)
+  const [weapon, , potion] = s.offers
+  const buy = { type: 'PURCHASE', cardId: weapon.id, mode: 'STORE' }
+  assert.equal(resolve({ ...s, gold: 0 }, buy).error, 'INSUFFICIENT_GOLD')
+  assert.equal(resolve(s, { type: 'FLEE' }).error, 'SHOP_OPEN')
+  assert.equal(play(s, 'CLOSE_SHOP').actions, 10)
+  s = play(s, 'PURCHASE', weapon.id, 'STORE')
+  assert.equal(s.gold, 60 - weapon.price)
+  assert.equal(s.actions, 10)
+  assert.equal(resolve(s, buy).error, 'INVALID_OFFER')
+  const drink = { type: 'PURCHASE', cardId: potion.id, mode: 'USE' }
+  assert.equal(resolve(s, drink).error, 'FULL_HEALTH')
+  s = play({ ...s, hp: 5 }, 'PURCHASE', potion.id, 'USE')
+  assert.equal(s.hp, 5 + potion.value)
+  assert.equal(s.shopping, false)
+  assert.equal(s.actions, 11)
+  s = play(s, 'EQUIP', weapon.id)
+  assert.equal(s.weapon, weapon.value)
+  assert.equal(s.bag.length, 0)
+  assert.equal(s.gold, 60 - weapon.price - potion.price)
+})
+
+test('last card resolves death before victory and never opens the shop', () => {
+  for (const hp of [2, 3]) {
+    const s = fixture(['clubs-2'], { hp, actions: 9, deck: [] })
+    const result = resolve(s, { type: 'PUNCH', cardId: 'clubs-2' })
+    assert.equal(result.status, hp === 2 ? 'LOST' : 'WON')
+    assert.equal(result.state.gold, hp === 2 ? 0 : 2)
+    assert.equal(result.state.shopping, false)
+    assert.equal(result.events.at(-1).type, 'GAME_' + result.status)
+  }
+})
+
+import { lessons } from '../../Frontend/src/cards/tutorial.ts'
+import { finished, practice, teach } from '../src/tutorial.ts'
+
+test('practice enforces the guided moves, then accepts a free choice of shop and room actions', () => {
+  let state = practice()
+  function play(move) {
+    const outcome = teach(state, move)
+    assert.ok(!outcome.error, JSON.stringify(move))
+    state = outcome.state
+  }
+  assert.equal(teach(state, { type: 'FLEE' }).error, 'FOLLOW_LESSON')
+  assert.equal(teach(state, { type: 'EQUIP', cardId: 'diamonds-3' }).error, 'FOLLOW_LESSON')
+  for (const lesson of lessons) play(lesson)
+  assert.deepEqual([state.round, state.hp, state.gold, state.shopping], [5, 14, 23, true])
+  const shop = state
+  for (const mode of ['STORE', 'USE', 'SKIP']) {
+    state = shop
+    if (mode !== 'SKIP') play({ type: 'PURCHASE', cardId: state.offers[0].id, mode })
+    if (state.shopping) play({ type: 'CLOSE_SHOP' })
+    assert.equal(teach(state, { type: 'FLEE' }).error, 'FOLLOW_LESSON')
+    if (mode !== 'USE') play({ type: 'EQUIP', cardId: state.bag[0]?.id ?? 'diamonds-6' })
+    play({ type: 'STRIKE', cardId: 'clubs-5' })
+    assert.equal(finished(state), false)
+    play({ type: 'STRIKE', cardId: 'spades-3' })
+    assert.equal(finished(state), true)
+    assert.ok(teach(state, { type: 'ABANDON' }).error)
+  }
+})

@@ -11,12 +11,9 @@ export function fight({ hp, weapon, limit }: Fighter, rank: number, action: 'Str
 }
 
 export function weaponWarning({ weapon, limit }: ReturnType<typeof equip>, power: number) {
-  const belowPower = power < weapon
-  const belowWear = Number.isFinite(limit) && power < limit
-  if (belowPower && belowWear) return `Below your weapon’s power (${weapon}) and wear limit (${limit}).`
-  if (belowPower) return `Below your weapon’s power (${weapon}).`
-  if (belowWear) return `Below your weapon’s wear limit (${limit}).`
-  return null
+  const effectivePower = Math.min(weapon, limit)
+  if (power >= effectivePower) return null
+  return `Your current weapon’s effective power is ${effectivePower}.`
 }
 
 export const FLEE_LIMIT = 3

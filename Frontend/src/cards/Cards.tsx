@@ -1,7 +1,15 @@
+import { TutorialButton } from './TutorialButton'
+import { lessons } from './tutorial'
+import './tutorial.css'
+import { Leaderboard } from './Leaderboard'
+import { Results } from './Results'
 import { Shop } from './Shop'
-import { advanceRun, SHOP_INTERVAL } from './economy'
+import { shopProgress } from "./economy"
+import { GameError, startGame, submit, type Face, type Game, type Move, type Offer } from "../api"
+import { jokerFace } from "./jokerFace"
+import { Rules } from "./Rules"
 import { feedback } from "./feedback"
-import { equip, fight, flee, FLEE_LIMIT, weaponWarning } from "./combat"
+import { FLEE_LIMIT, weaponWarning } from "./combat"
 import { useEffect, useRef, useState } from 'react'
 import '@fontsource/jersey-10/latin-400.css'
 import { Icon } from './Icon'
@@ -33,56 +41,92 @@ const cards = (Object.keys(names) as (keyof typeof names)[]).flatMap(suit =>
     const x=xs[col], y=ys[row]
     const w=xs[col+1]-x-(col===xs.length-2?0:monster?18:22)
     const h=ys[row+1]-y-(row===2?0:monster?28:36)
-    return {name,suit,monster,value:i+2,style:{
+    return {id: suit + "-" + (i+2),name,suit,monster,value:i+2,style:{
       backgroundImage:'url('+sheets['../../art/scoundral/'+suit+'.png']+')',
       backgroundSize:(monster?1402:1024)*100/w+'% '+(monster?1122:1536)*100/h+'%',
       backgroundPosition:x*100/((monster?1402:1024)-w)+'% '+y*100/((monster?1122:1536)-h)+'%',
     }}
   }))
-type Card = typeof cards[number]
-function opening(){
-  const deck = [...cards]
-  for(let i=deck.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1))
-    ;[deck[i],deck[j]]=[deck[j],deck[i]]
-  }
-  const first = deck.splice(0, 4)
-  return {gold:0,actions:0,shopping:false,room:first,dealt:first,deck,hp:20,...equip(0),bag:[] as Card[],drank:false,turn:0,round:1,escapes:FLEE_LIMIT}
+type Card = typeof cards[number] | ReturnType<typeof jokerFace>
+function face(card: Face | Offer): Card {
+  if ('index' in card) return jokerFace(card)
+  return cards.find(item => item.id === card.id)!
 }
 
-export default function Cards(){
-  const [game,setGame]=useState(opening)
-  const {room,deck,hp,weapon,limit,bag,drank,turn,round}=game
+export default function Cards({ initial, enter }: { initial: Game, enter: (game: Game) => void }) {
+  const [snapshot, setSnapshot] = useState(initial)
+  const [pending, setPending] = useState(false)
+  const locked = useRef(false)
+  const [notice, setNotice] = useState('')
+  const alertDialog = useRef<HTMLDialogElement>(null)
+  const game = { ...snapshot.state, limit: snapshot.state.limit ?? Infinity }
+  const { hp, weapon, limit, drank, turn, round, remainingCards } = game
+  const room = game.room.map(face)
+  const bag = game.bag.map(face)
   const [selected,select]=useState<Card>()
   const inventory = useRef<HTMLDialogElement>(null)
   const [sound,setSound]=useState(true)
   const audio=useRef<AudioContext|null>(null)
   const board = useRef<HTMLElement>(null)
+  const prompt = useRef<HTMLDialogElement>(null)
+  const tutorial = snapshot.tutorial
+  const lesson = tutorial ? lessons[game.actions] : undefined
+  const target = lesson && 'cardId' in lesson ? lesson.cardId : undefined
+  const useBag = !!target && bag.some(card => card.id === target)
+  const origin = new URLSearchParams(location.search).get('room')
+  const returnRoom = origin && /^[a-zA-Z0-9_-]+$/.test(origin) ? origin : null
+  function leaveTutorial() {
+    location.replace(returnRoom ? '/play/room:' + returnRoom : '/')
+  }
   const rules=useRef<HTMLDialogElement>(null)
   const escapeDialog = useRef<HTMLDialogElement>(null)
   const downgrade = useRef<HTMLDialogElement>(null)
-  const victory = hp > 0 && !room.length && !deck.length
-  const over = hp <= 0 || victory
+  const victory = snapshot.status === 'WON'
+  const over = snapshot.status !== 'ACTIVE'
+  const result = victory ? 'Victory!' : snapshot.status === 'LOST' ? 'Game Over'
+    : snapshot.status === 'EXPIRED' ? 'Game expired' : 'Run ended'
+  const killer = cards.find(card => card.id === snapshot.summary?.killedBy)
   const gameOver = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (over) gameOver.current?.showModal()
   }, [over])
 
-  function restart() {
-    gameOver.current?.close()
-    setGame(opening())
+  useEffect(() => {
+    function showHelp(event: KeyboardEvent) {
+      if (event.key !== '?' || event.repeat || locked.current || document.querySelector('dialog[open]')) return
+      const dialog = tutorial || over ? rules : prompt
+      dialog.current?.showModal()
+    }
+    window.addEventListener('keydown', showHelp)
+    return () => window.removeEventListener('keydown', showHelp)
+  }, [tutorial, over])
+
+  function notify(message: string) {
+    setNotice(message)
+    alertDialog.current?.showModal()
   }
-  const [replacement, setReplacement] = useState<{card: Card, price: number}>()
-  function equipCard(card: Card, price = 0) {
+  async function restart() {
+    if (locked.current) return
+    locked.current = true
+    setPending(true)
+    try {
+      const next = await startGame()
+      enter(next)
+    } catch {
+      locked.current = false
+      setPending(false)
+      notify('Could not open a game. Try again.')
+    }
+  }
+  const [replacement, setReplacement] = useState<{card: Card, purchase: boolean}>()
+  function equipCard(card: Card, purchase = false) {
     if (weaponWarning(game, card.value)) {
-      setReplacement({card, price})
+      setReplacement({card, purchase})
       downgrade.current?.showModal()
-    } else act('Equip', card, price)
+    } else act('Equip', card, purchase)
   }
   useEffect(()=>{
-    const old=document.title
-    document.title='Scoundral'
-    return ()=>{document.title=old; void audio.current?.close(); audio.current=null}
+    return ()=>{void audio.current?.close(); audio.current=null}
   },[])
   function ping(freq=480){
     if(!sound || !window.AudioContext)return
@@ -96,45 +140,42 @@ export default function Cards(){
     osc.start();osc.stop(ctx.currentTime+.15)
   }
   function clear(){select(undefined)}
-  function act(action:'Flee'|'Drink'|'Store'|'Equip'|'Strike'|'Punch',card=selected, price=0){
-    if (over || price > game.gold || (action === 'Drink' && drank)) return
-    const next={...game,turn:turn+1}
-    if(action==='Flee'){
-      const result = flee(game)
-      if (!result || over) return
-      Object.assign(next, result)
-      next.dealt = next.room
-    } else if(card){
-      next.bag=bag.filter(c=>c!==card)
-      next.room=room.filter(c=>c!==card)
-      const v=card.value
-      switch(action){
-        case 'Drink': next.hp=Math.min(20,hp+v);next.drank=true;break
-        case 'Store': next.bag=[...bag,card];break
-        case "Equip": Object.assign(next, equip(v)); break
-        case "Strike":
-        case "Punch": {
-          const result = fight(game, v, action)
-          if (!result) return
-          Object.assign(next, result)
-          break
-        }
+  async function send(move: Move) {
+    if (locked.current || over) return
+    locked.current = true
+    setPending(true)
+    try {
+      const next = await submit(snapshot, move)
+      setSnapshot(next)
+      clear()
+      return next.state
+    } catch (error) {
+      if (error instanceof GameError && error.game) {
+        setSnapshot(error.game)
+        clear()
+        if (error.game.status === 'ACTIVE') notify('This run changed in another tab. The latest room is now shown.')
+      } else if (error instanceof GameError && error.message !== 'GAME_NOT_FOUND') {
+        notify('That move is unavailable. Choose another action.')
+      } else {
+        notify('Could not confirm the move. Reload to check your saved game.')
       }
+    } finally {
+      locked.current = false
+      setPending(false)
     }
-    if(next.hp>0 && next.turn===3 && action!=="Flee" && (next.room.length || next.deck.length)){
-      const count=4-next.room.length
-      next.dealt=next.deck.slice(0,count)
-      next.room=[...next.room,...next.dealt]
-      next.deck=next.deck.slice(count)
+  }
+  async function act(action:'Flee'|'Drink'|'Store'|'Equip'|'Strike'|'Punch',card=selected, purchase=false){
+    let move: Move
+    if (action === 'Flee') move = { type: 'FLEE' }
+    else if (!card) return
+    else if (purchase) move = { type: 'PURCHASE', cardId: card.id, mode: action === 'Store' ? 'STORE' : 'USE' }
+    else {
+      const types = { Drink: 'DRINK', Store: 'STORE', Equip: 'EQUIP', Strike: 'STRIKE', Punch: 'PUNCH' } as const
+      move = { type: types[action], cardId: card.id }
     }
-    if (next.hp > 0 && next.room.length && (next.turn === 3 || action === "Flee")) {
-      next.round++
-      next.turn = 0
-      next.drank = false
-    }
-    const reward = (action === 'Strike' || action === 'Punch') && card && next.hp > 0 ? card.value : 0
-    Object.assign(next, advanceRun(game, reward, next.hp <= 0 || !next.room.length))
-    next.gold -= price
+    const next = await send(move)
+    if (!next) return
+    const reward = Math.max(0, next.gold - game.gold)
     const index = card ? room.indexOf(card) : -1
     const delta = next.hp - hp
     if (board.current) {
@@ -151,26 +192,45 @@ export default function Cards(){
       }
     }
     ping(next.hp<hp?130:720)
-    clear();setGame(next)
   }
-  return <main ref={board} className="dungeon" onKeyDown={e=>{if(e.key==='Escape')clear()}}>
+  const { interval, remaining } = shopProgress(game.actions)
+  return <main ref={board} className="dungeon" data-tutorial={tutorial} aria-busy={pending} onKeyDown={e=>{if(e.key==='Escape')clear()}}>
     <Mist/>
-    <output className="gold"><Icon name="coin"/>{game.gold} Gold</output>
-    {game.shopping && <Shop gold={game.gold} hp={hp} drank={drank}
-      onClose={() => setGame(current => ({...current, shopping:false}))}
+    {pending && <div className="save-status" role="status">Saving…</div>}
+    <dialog ref={alertDialog} aria-label="Game update">
+      <p>{notice}</p>
+      <div className="dialog-choice">
+        <button onClick={() => alertDialog.current?.close()}>OK</button>
+        <button onClick={() => location.reload()}>Reload</button>
+      </div>
+    </dialog>
+    <div className="shop-status">
+      <output className="gold"><Icon name="coin"/>{game.gold} Gold</output>
+      <output className="shop-countdown" data-soon={remaining <= 2}>
+        Shop in {remaining} {remaining === 1 ? 'turn' : 'turns'}
+        <span aria-hidden="true">
+          {Array.from({length: interval}, (_, i) =>
+            <i key={i} className={i < interval - remaining ? 'filled' : ''}/>)}
+        </span>
+      </output>
+    </div>
+    {!over && game.shopping && <Shop tutorial={tutorial} stock={game.offers.map(jokerFace)} pending={pending} gold={game.gold} hp={hp} drank={drank}
+      onClose={() => send({ type: 'CLOSE_SHOP' })}
       onBuy={(item, store) => {
         if (item.price > game.gold) return
         if (store) {
-          ping(720)
-          setGame({...game, gold:game.gold-item.price, bag:[...bag,item]})
-        } else if (item.suit === 'diamonds') equipCard(item, item.price)
-        else act('Drink', item, item.price)
+          act('Store', item, true)
+        } else if (item.suit === 'diamonds') equipCard(item, true)
+        else act('Drink', item, true)
       }}/>}
-    <aside className="utilities">
+    <aside className="utilities" inert={pending}>
+      {tutorial ? <button className="exit-lesson" onClick={leaveTutorial}>Exit tutorial</button> :
+      <button aria-label="Main menu" title="Main menu" onClick={() => location.assign('/')}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
       <button aria-label="Sound" aria-pressed={sound} onClick={()=>setSound(!sound)}><Icon name="sound"/></button>
-      <button aria-label="How to play" onClick={()=>rules.current?.showModal()}>?</button>
+      <button aria-label="How to play" onClick={() => (tutorial || over ? rules : prompt).current?.showModal()}>?</button>
+      {!tutorial && <Leaderboard />}
     </aside>
-    <header className="hud">
+    <header className="hud" inert={pending}>
       <div className="flame"><Icon name="torch"/></div>
       <div className="health"><Icon name="heart"/><span>{Math.max(0,hp)}/20</span><div className="meter"><div style={{width:Math.max(0,hp)*5+'%'}}/></div></div>
       <div className="weapon"><Icon name="sword"/>{weapon || "Unarmed"}
@@ -178,58 +238,62 @@ export default function Cards(){
           <Icon name="lock"/>{limit === Infinity ? "Any rank" : "Wear " + limit}
         </small>}
       </div>
-      <div><Icon name="deck"/>Deck {deck.length}</div>
-      <button className="escape" disabled={over || !deck.length || !game.escapes}
+      <div><Icon name="deck"/>Deck {remainingCards}</div>
+      <button className="escape" data-guide={lesson?.type === 'FLEE'} disabled={(tutorial && lesson?.type !== 'FLEE') || over || !remainingCards || !game.escapes}
         aria-label={`Flee, ${game.escapes} of ${FLEE_LIMIT} escapes left`}
         onClick={() => escapeDialog.current?.showModal()}>
         <Icon name="boot"/>Flee {game.escapes}/{FLEE_LIMIT}
       </button>
       <div aria-label={turn+' of 3 actions'}>{[1,2,3].map(i=><i key={i} className={turn>=i?'lit':''}/>)}</div>
       <button className="bag" aria-label={'Bag, items '+bag.length} aria-haspopup="dialog"
-        disabled={over} onClick={()=>inventory.current?.showModal()}><Icon name="potion"/>{bag.length}</button>
+        data-guide={useBag} disabled={over || (!!lesson && !useBag)} onClick={()=>inventory.current?.showModal()}><Icon name="potion"/>{bag.length}</button>
       <div className="flame"><Icon name="torch"/></div>
     </header>
-    <section className="encounter">
-      <h1>Room {String(round).padStart(2,'0')}</h1>
-      <div className="hand">{room.map(c=><button data-blocked={c.monster && c.value > limit} key={c.name} style={{animationDelay: ((round === 1 ? 1350 : 0) + Math.max(0, game.dealt.indexOf(c)) * 300) + "ms"}} aria-label={c.name+', '+c.value+' of '+c.suit} aria-pressed={selected===c} disabled={over}
+    <section className="encounter" inert={pending}>
+      {tutorial ? <div className="lesson" role="status">
+        <h1>{over ? 'Tutorial complete' : lesson ? `Tutorial · ${game.actions + 1} / ${lessons.length}` : 'Final challenge'} · Room {round}</h1>
+        {lesson?.hint ?? (over ? 'Your practice is saved.' : `Finish this room on your own. ${3 - turn} ${turn === 2 ? 'action' : 'actions'} left. Choose your cards or use your bag.`)}
+      </div> : <h1>Room {String(round).padStart(2,'0')}</h1>}
+      <div className="hand">{room.map((c,i)=><button data-blocked={c.monster && c.value > limit} key={c.name} style={{animationDelay: ((round === 1 ? 1350 : 0) + i * 300) + "ms"}} aria-label={c.name+', '+c.value+' of '+c.suit} aria-pressed={selected===c} data-guide={target === c.id} disabled={over || (!!lesson && target !== c.id)}
         onPointerEnter={tiltCard} onPointerMove={tiltCard}
         onPointerLeave={resetTilt} onPointerCancel={resetTilt}
         onClick={()=>{ping();select(selected===c?undefined:c)}}><span style={c.style}/></button>)}</div>
       <footer aria-live="polite">
-        {over?<>{hp<=0?'You fell in the dungeon':'Dungeon cleared'} <button onClick={restart}>Play again</button></>:
+        {tutorial && over ? <button onClick={leaveTutorial}>{returnRoom ? 'Back to game' : 'Back to menu'}</button> :
+        over?<>{snapshot.summary && <button onClick={() => gameOver.current?.showModal()}>Summary</button>} <button disabled={pending} onClick={restart}>Play again</button></>:
         selected?<><strong>{selected.name}</strong>
           {selected.monster?<>
-            {weapon > 0 && <button disabled={selected.value > limit} onClick={()=>act("Strike")}>
+            {weapon > 0 && <button disabled={selected.value > limit || (!!lesson && lesson.type !== 'STRIKE')} onClick={()=>act("Strike")}>
               {selected.value > limit ? "Limit " + limit + " exceeded" : "Strike −" + Math.max(0,selected.value-weapon) + " HP"}
             </button>}
-            <button onClick={()=>act("Punch")}>Bare hands −{selected.value} HP</button></>:
+            <button disabled={!!lesson && lesson.type !== 'PUNCH'} onClick={()=>act("Punch")}>Bare hands −{selected.value} HP</button></>:
           selected.suit==='diamonds'?<button onClick={()=>equipCard(selected)}>Equip</button>:<>
-            <button disabled={drank} onClick={()=>act('Drink')}>Drink +{Math.min(20-hp,selected.value)} HP</button><button onClick={()=>act('Store')}>Store</button></>}
-        </>:<span>Choose a card</span>}
+            <button disabled={drank || lesson?.type === 'STORE'} onClick={()=>act('Drink')}>Drink +{Math.min(20-hp,selected.value)} HP</button><button disabled={lesson?.type === 'DRINK'} onClick={()=>act('Store')}>Store</button></>}
+        </>:<span>{useBag ? 'Open your bag' : lesson?.type === 'FLEE' ? 'Choose Flee' : lesson ? 'Choose the highlighted card' : 'Choose a card'}</span>}
       </footer>
     </section>
     <dialog ref={gameOver} className={victory ? 'game-over victory' : 'game-over'}
       aria-labelledby="result-title" aria-describedby="result-detail">
       {victory ?
-      <svg aria-hidden="true" viewBox="0 0 16 16" shapeRendering="crispEdges">
-        <path fill="#db7818" d="M0 3h3V1h10v2h3v5h-2v2h-3v1H9v2h3v2H4v-2h3v-2H5v-1H2V8H0zm1 2v2h1v1h2V5zm11 0v3h2V7h1V5z" fillRule="evenodd"/>
-        <path fill="#ffcd43" d="M3 1h10v6h-1v2h-2v1H6V9H4V7H3zm2 12h6v1H5z"/>
-        <path fill="#fff5ac" d="M3 1h10v1H3zm1 2h1v4H4z"/>
-        <path fill="#a32867" d="M7 3h2v1h1v3H9v1H7V7H6V4h1z"/>
-      </svg> :
+      <Icon name="trophy" /> :
       <svg aria-hidden="true" viewBox="0 0 16 16" shapeRendering="crispEdges">
         <path fill="#c389bb" d="M4 2h8v1h2v2h1v6h-2v1h-1v3H4v-3H3v-1H1V5h1V3h2z"/>
         <path fill="#fff0cd" d="M4 1h8v1h2v2h1v5h-2v2h-1v2H4v-2H3V9H1V4h1V2h2z"/>
         <path fill="#310e2e" d="M3 5h3v1h1v3H3zm10 0h-3v1H9v3h4zM7 10h2v1H7zm-1 2h1v3H6zm3 0h1v3H9z"/>
         <path fill="#ff3659" d="M5 7h1v1H5zm5 0h1v1h-1z"/>
       </svg>}
-      <h2 id="result-title">{victory ? 'Victory!' : 'Game Over'}</h2>
-      <p id="result-detail">{victory
-        ? <>You cleared the dungeon!<br/>Would you like to play again?</>
-        : <>You fell in Room {String(round).padStart(2, '0')}.<br/>Would you like to restart?</>}</p>
+      <h2 id="result-title">{tutorial ? 'Tutorial complete!' : result}</h2>
+      <p id="result-detail">{tutorial ? 'You survived your practice room. Practice is unscored. In a full run, clear all 44 cards to win.' : victory
+        ? <>Dungeon cleared with {hp} HP</>
+        : snapshot.status === 'EXPIRED' ? 'This run reached its 14-day limit.'
+        : snapshot.status === 'ABANDONED' ? 'This run has ended.'
+        : <>{killer ? `Defeated by ${killer.name}` : 'You fell'} in Room {round}</>}</p>
+      {snapshot.summary && snapshot.score !== null &&
+        <Results score={snapshot.score} summary={snapshot.summary} actions={game.actions} />}
       <div className="buy">
-        <button onClick={restart}>{victory ? 'Play again' : 'Restart'}</button>
-        <button onClick={() => gameOver.current?.close()}>Not now</button>
+        {tutorial ? <button onClick={leaveTutorial}>{returnRoom ? 'Back to game' : 'Back to menu'}</button> : <>
+        <button disabled={pending} onClick={restart}>{victory ? 'Play again' : 'Restart'}</button>
+        <button onClick={() => gameOver.current?.close()}>Close</button></>}
       </div>
     </dialog>
     <dialog ref={inventory} className="potions" closedby="any" aria-labelledby="potions-title"
@@ -281,17 +345,19 @@ export default function Cards(){
         <button onClick={() => downgrade.current?.close()}>No</button>
         <button onClick={() => {
           downgrade.current?.close()
-          if (replacement) act('Equip', replacement.card, replacement.price)
+          if (replacement) act('Equip', replacement.card, replacement.purchase)
         }}>Yes</button>
       </div>
     </dialog>
-    <dialog ref={rules}>
-      <h2>How to play</h2>
-      <p>Survive all 44 cards. Take three actions per room. Untouched cards stay for the next deal. You can flee up to {FLEE_LIMIT} times per run, even mid-room, while cards remain in the deck. Unplayed cards go to the bottom. You keep the results of actions already taken.</p>
-      <p>Clubs and spades deal their rank in damage. J, Q, K and A count as 11–14. Equip a diamond to reduce damage by its value. A fresh weapon can strike any rank. Each strike sets the wear limit to that monster’s rank. You can then hit that rank or lower. Barehanded fights leave the limit unchanged.</p>
-      <p>Drink a heart or store it for later. You can drink once per room. Drinking from your bag also costs an action.</p>
-      <p>Defeat a monster to earn its rank in gold. The Joker Shop opens every {SHOP_INTERVAL} actions, including escapes. Storing a purchase costs no action. Using it immediately closes the shop. Equipping or drinking costs one action. Gold and items reset each run.</p>
-      <button onClick={()=>rules.current?.close()}>Back to room</button>
+    <dialog ref={prompt} aria-labelledby="practice-title">
+      <h2 id="practice-title">Try the tutorial?</h2>
+      <p>Practice in a separate room. Your game stays saved, and you can pick up the tutorial where you left off.</p>
+      <div className="practice-options">
+        <TutorialButton enter={enter} />
+        <button onClick={() => { prompt.current?.close(); rules.current?.showModal() }}>Read rules</button>
+        <button onClick={() => prompt.current?.close()}>Back to game</button>
+      </div>
     </dialog>
+    <Rules dialog={rules} back="Back to room" />
   </main>
 }

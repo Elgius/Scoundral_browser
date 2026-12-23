@@ -146,13 +146,26 @@
 .potion-cards button:disabled {opacity:.65}
 
 .gold {display:flex;align-items:center;gap:.25em;color:var(--gold);font-weight:400}
-.gold {
+.shop-status {
+  display:flex;align-items:center;gap:.45em;white-space:nowrap;
   position:absolute;top:3vmin;left:3vmin;height:42px;padding:0 .45em;
   font-size:clamp(21px,3.5svh,30px);border:2px solid var(--gold);border-radius:5px;
   background:#261634;box-shadow:0 0 0 3px var(--ink),0 5px #a16838;
 }
-@media(max-width:950px) and (min-aspect-ratio:4/5) {
-  .hud {margin-top:calc(3vmin + 60px)}
+.shop-countdown {
+  display:grid;gap:4px;min-width:5.8em;padding-left:.55em;
+  border-left:2px solid #725275;font-size:.8em;
+}
+.shop-countdown span {display:flex;gap:2px}
+.shop-countdown i {flex:1;height:4px;background:#675477}
+.shop-countdown .filled {background:var(--gold)}
+.shop-countdown[data-soon=true] {color:var(--gold)}
+.shop-countdown[data-soon=true] .filled {box-shadow:0 0 5px #ffae35}
+@media(max-width:480px) {
+  .shop-status {font-size:clamp(18px,5.6vw,24px)}
+}
+@media(max-width:1320px) and (min-aspect-ratio:4/5) {
+  .hud {margin-top:max(7svh, calc(3vmin + 60px))}
 }
 
 .dungeon .game-over {
@@ -174,3 +187,25 @@
 .victory h2 {color:var(--gold);text-shadow:0 4px #994b13,0 7px var(--ink)}
 
 .dungeon:has(.game-over[open]) footer {visibility:hidden}
+
+.game-over .buy {display:flex;align-items:center;gap:12px}
+.game-over .buy button {flex:1;padding:.4em .1em;font-size:.93em}
+.game-over .buy button:first-child {background:#ffbb34;color:#36152e;text-shadow:none;box-shadow:inset 0 0 0 2px #ffe79e,0 4px #a55018}
+
+.dungeon .game-over:has(.run-summary) {
+  width:min(94vw,470px);max-height:92svh;padding:clamp(16px,3svh,28px) clamp(14px,4vw,28px);
+  font-size:clamp(20px,3.2svh,25px);
+}
+.game-over:has(.run-summary) p {margin:.4em 0 .65em}
+.run-summary {font-size:clamp(18px,4.9vw,22px);line-height:1.1}
+.final-score {display:flex;align-items:center;justify-content:center;gap:.55em;color:var(--gold);font-size:1.28em}
+.final-score strong {font-size:1.65em;font-weight:400}
+.run-summary summary {cursor:pointer;color:#ebceff;padding:.25em}
+.run-summary dl {margin:0;text-align:left}
+.run-summary dl div {display:flex;align-items:center;justify-content:space-between;gap:.3em}
+.run-summary dd {margin:0;color:var(--gold);font-variant-numeric:tabular-nums}
+.run-summary details dl {padding:.35em 1em;color:#f2e2ff}
+.run-summary .run-stats {display:grid;grid-template-columns:1fr 1fr;gap:.45em 1em;padding:.7em;margin:.5em 0 1em;background:#100c2480;border-block:2px solid #c389bb66}
+@media (max-width:390px) {
+  .run-summary .run-stats {padding:.6em .25em;column-gap:.55em}
+}

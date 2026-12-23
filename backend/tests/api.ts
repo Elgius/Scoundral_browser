@@ -1,0 +1,176 @@
+import { lessons } from '../../Frontend/src/cards/tutorial'
+import { Hono } from 'hono'
+import { api, type ApiEnv } from '../src/api'
+import { createDb } from '../src/db'
+import { opening, type publicGame } from '../src/game'
+
+function check(ok: unknown, label: string): asserts ok {
+  if (!ok) throw new Error(label)
+}
+
+// Separate test entrypoint. Never expose this route in the application.
+const test = new Hono<{ Bindings: Env }>()
+test.get('/', async c => {
+  const db = createDb(c.env)
+  const rollback = new Error('rollback fixtures')
+  try {
+    await db.$transaction(async tx => {
+      const app = new Hono<ApiEnv>()
+      app.use('*', async (ctx, next) => {
+        ctx.set('tx', tx)
+        await next()
+      })
+      app.route('/api', api)
+      async function request(path: string, status: number, cookie = '', body?: object) {
+        const res = await app.request('https://test.local/api/' + path, {
+          method: body ? 'POST' : 'GET', headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        check(res.status === status, path + ' expected ' + status + ' got ' + res.status)
+        const header = res.headers.get('set-cookie') ?? ''
+        const json = status === 204 ? {} : await res.json() as {game?: ReturnType<typeof publicGame>}
+        return { game: json.game, cookie: header.split(';')[0], header }
+      }
+      check((await request('games/active', 200)).game === null, 'empty guest')
+      await request('games', 400, '', { playingDeck: 'unknown' })
+      const { game, cookie, header } = await request('games', 201, '', {})
+      check(header.includes('HttpOnly') && header.includes('Secure') && header.includes('SameSite=Lax'), 'cookie flags')
+      check(game && game.state.hp === 20 && game.state.room.length === 4 && game.state.remainingCards === 40, 'opening')
+      check(game.score === null && game.summary === null, 'active game has no result')
+      check(!('deck' in game.state) && !('initialDeck' in game) && !('playerId' in game), 'private fields')
+      const stored = await tx.game.findUniqueOrThrow({ where: { roomId: game.roomId } })
+      const cards = stored.initialDeck as {id: string}[]
+      check(new Set(cards.map(card => card.id)).size === 44, 'unique deck')
+      check(cards.slice(0, 4).every((card, i) => card.id === game.state.room[i].id), 'deal order')
+      check((await request('games', 200, cookie, {})).game?.roomId === game.roomId, 'repeat start')
+      check((await request('games/active', 200, cookie)).game?.roomId === game.roomId, 'resume')
+      const path = 'games/' + game.roomId
+      check((await request(path, 200, cookie)).game?.roomId === game.roomId, 'owner')
+      const other = await request('session', 204, '', {})
+      await request(path, 404, other.cookie)
+      await request(path, 404)
+      const tutorial = 'games/tutorial'
+      const practice = (await request(tutorial, 200, cookie, {})).game
+      check(practice?.version === 0 && practice.roomId === 'tutorial', 'practice started')
+      await request(tutorial, 404, other.cookie)
+      const move = (type: string, version: number, cardId?: string) =>
+        ({ type, version, cardId, actionId: crypto.randomUUID() })
+      const step = tutorial + '/actions'
+      await request(step, 422, cookie, move('FLEE', 0))
+      const first = move('EQUIP', 0, 'diamonds-4')
+      await request(step, 404, other.cookie, first)
+      await request(step, 200, cookie, first)
+      check((await request(step, 200, cookie, first)).game?.version === 1, 'tutorial retry')
+      await request(step, 409, cookie, move('FLEE', 0))
+      check((await request(tutorial, 200, cookie, {})).game?.state.weapon === 4, 'practice resumed')
+      for (const [version, lesson] of lessons.entries()) {
+        if (version) await request(step, 200, cookie, move(lesson.type, version, 'cardId' in lesson ? lesson.cardId : undefined))
+      }
+      check((await request(tutorial, 200, cookie)).game?.state.offers.length === 4, 'shop restored')
+      await request(step, 200, cookie, move('CLOSE_SHOP', 10))
+      await request(step, 200, cookie, move('EQUIP', 11, 'diamonds-6'))
+      await request(step, 200, cookie, move('STRIKE', 12, 'clubs-5'))
+      const done = (await request(step, 200, cookie, move('STRIKE', 13, 'spades-3'))).game
+      check(done?.status === 'WON' && done.score === null, 'unscored practice')
+      check((await tx.tutorialProgress.findUniqueOrThrow({ where: { playerId: stored.playerId } })).completedAt, 'completion saved')
+      check((await request(tutorial, 200, cookie, {})).game?.state.actions === 0, 'replay')
+      check((await request('games/active', 200, cookie)).game?.roomId === game.roomId, 'practice preserved run')
+      const replace = { replaceRoomId: game.roomId }
+      const replacement = await request('games', 201, cookie, replace)
+      check(replacement.game && replacement.game.roomId !== game.roomId, 'replacement')
+      await request('games', 409, cookie, replace)
+      check((await request(path, 200, cookie)).game?.status === 'ABANDONED', 'archive')
+      const events = await tx.gameLedger.findMany({ where: { roomId: game.roomId }, orderBy: { sequence: 'asc' } })
+      check(events.map(e => e.type).join() === 'GAME_STARTED,ROOM_DEALT,GAME_ABANDONED', 'ledger')
+      check(events.every(e => e.endedAt && e.playingDeck === 'original'), 'metadata')
+      const expired = await tx.game.create({
+        data: {
+          playerId: stored.playerId, rulesVersion: '1.0.0', initialDeck: cards,
+          currentState: { ...game.state, deck: cards.slice(4) },
+          startedAt: new Date(Date.now() - 15 * 86400000),
+        },
+      })
+      const archive = (await request('games/' + expired.roomId, 200, cookie)).game
+      check(archive?.status === 'EXPIRED' && archive.endedAt === archive.expiresAt, 'expired room')
+      const actions = 'games/' + replacement.game.roomId + '/actions'
+      const flee = { type: 'FLEE', actionId: crypto.randomUUID(), version: 0 }
+      await request(actions, 404, other.cookie, flee)
+      await request(actions, 404, '', flee)
+      await request(path + '/actions', 409, cookie, flee)
+      await request('games/' + expired.roomId + '/actions', 409, cookie, flee)
+      await request(actions, 400, cookie, { ...flee, gold: 100 })
+      await request(actions, 422, cookie, { ...flee, type: 'PUNCH', cardId: 'missing' })
+      const moved = (await request(actions, 200, cookie, flee)).game
+      check(moved?.version === 1 && moved.state.escapes === 2 && moved.state.round === 2, 'flee')
+      check(!('deck' in moved.state), 'hidden deck')
+      check((await request(actions, 200, cookie, flee)).game?.version === 1, 'retry')
+      await request(actions, 409, cookie, { ...flee, type: 'ABANDON' })
+      await request(actions, 409, cookie, { ...flee, actionId: crypto.randomUUID() })
+      const end = { type: 'ABANDON', actionId: crypto.randomUUID(), version: 1 }
+      const closed = (await request(actions, 200, cookie, end)).game
+      check(closed?.status === 'ABANDONED' && closed.endedAt && closed.version === 2, 'end')
+      check(closed.score === null && closed.summary === null, 'abandonment is unscored')
+      await request(actions, 200, cookie, end)
+      await request(actions, 409, cookie, { ...flee, version: 2, actionId: crypto.randomUUID() })
+      const log = await tx.gameLedger.findMany({ where: { roomId: moved.roomId }, orderBy: { sequence: 'asc' } })
+      check(log.map(e => e.type).join() === 'GAME_STARTED,ROOM_DEALT,ACTION_ACCEPTED,ROOM_ESCAPED,ROOM_DEALT,ACTION_ACCEPTED,GAME_ABANDONED', 'action ledger')
+      check(log.every((e, i) => e.sequence === i + 1 && e.endedAt), 'sequence and final metadata')
+      // Seed a near-final room so the whole shop and end-of-run flow is deterministic.
+      for (const hp of [4, 5]) {
+        const setup = opening()
+        const room = ['clubs-2', 'spades-2'].map(id => setup.initialDeck.find(c => c.id === id)!)
+        const final = await tx.game.create({ data: {
+          ...setup, playerId: stored.playerId,
+          currentState: { ...setup.currentState, hp, room, deck: [], gold: 30, actions: 9 },
+        } })
+        const url = 'games/' + final.roomId
+        const act = async (version: number, fields: object) => {
+          const body = { actionId: crypto.randomUUID(), version, ...fields }
+          return (await request(url + '/actions', 200, cookie, body)).game!
+        }
+        const shop = await act(0, { type: 'PUNCH', cardId: 'clubs-2' })
+        check(shop.state.shopping && shop.state.offers.length === 4, 'shop opened')
+        const offer = shop.state.offers[0]
+        const reload = (await request(url, 200, cookie)).game!
+        check(reload.state.offers[0].id === offer.id, 'stable stock')
+        const bought = await act(1, { type: 'PURCHASE', cardId: offer.id, mode: 'STORE' })
+        check(bought.state.gold === 32 - offer.price && bought.state.actions === 10 &&
+          bought.state.bag[0].id === offer.id && bought.state.offers.length === 3, 'buy once')
+        await act(2, { type: 'CLOSE_SHOP' })
+        const lastMove = { actionId: crypto.randomUUID(), version: 3, type: 'PUNCH', cardId: 'spades-2' }
+        const result = (await request(url + '/actions', 200, cookie, lastMove)).game!
+        check(result.status === (hp === 4 ? 'LOST' : 'WON') && result.endedAt, 'game over')
+        const won = hp === 5
+        check(result.score === (won ? 625 : 20), 'score with victory bonuses')
+        const stats = result.summary
+        check(stats && typeof stats === 'object' && !Array.isArray(stats), 'summary')
+        check(stats.monstersDefeated === (won ? 2 : 1) && stats.killedBy === (won ? null : 'spades-2'), 'lethal hit')
+        check(stats.damageTaken === 4 && stats.goldSpent === offer.price && stats.goldEarned === (won ? 4 : 2), 'totals')
+        check(stats.roomsCleared === (won ? 1 : 0), 'last room')
+        const retry = (await request(url + '/actions', 200, cookie, lastMove)).game!
+        const saved = (await request(url, 200, cookie)).game!
+        for (const copy of [retry, saved]) {
+          check(copy.score === result.score && JSON.stringify(copy.summary) === JSON.stringify(stats), 'stable result')
+        }
+        const terminal = await tx.gameLedger.findFirstOrThrow({
+          where: { gameId: final.id }, orderBy: { sequence: 'desc' },
+        })
+        check(terminal.type === 'GAME_' + result.status && terminal.endedAt, 'terminal ledger')
+      }
+      await tx.player.update({
+        where: { id: stored.playerId }, data: { lastSeenAt: new Date(Date.now() - 91 * 86400000) },
+      })
+      await request(path, 404, cookie)
+      check((await request('games/active', 200, cookie)).game === null, 'expired session')
+      throw rollback
+    }, { timeout: 60000 })
+  } catch (error) {
+    if (error !== rollback) throw error
+    return c.text('API checks passed and fixtures rolled back')
+  } finally {
+    await db.$disconnect()
+  }
+  throw new Error('Test did not roll back')
+})
+
+export default test

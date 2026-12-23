@@ -1,21 +1,113 @@
-```txt
-bun install
-bun run dev
+# Scoudral Reworked backend
+
+Run `bun install` from the repository root. Run the remaining commands from `backend/`.
+
+| Environment variable | Value |
+| --- | --- |
+| `NEON_DB` | Pooled Neon PostgreSQL URL in local `.dev.vars` or a deployed Worker secret |
+
+Use `.dev.vars.example` as a template. Prisma CLI reads the same variable and
+removes the Neon pooler suffix for migrations. Keep credentials out of Git.
+
+- `bun run db:generate` regenerates the Worker client after schema changes.
+- `bun run db:deploy` applies committed migrations to the configured database.
+- `bun run typecheck` generates Cloudflare bindings and checks TypeScript.
+- `bun run build` builds the Worker. Use `bun run dev` for local development.
+
+## Ledger contract
+
+Create one client per request with `createDb(c.env)` and call `$disconnect()`
+in a finally block. Create the game and its first event in one transaction.
+The original series requires 44 entries in the private initial deck.
+Card identity and rule validation belong to the game engine.
+
+For a move, lock the game row, check ownership and version, and append its events
+in sequence order before updating the snapshot in the same transaction. Events
+from one move share an action ID. Set status and endedAt together when closing
+a run. Closed games reject new events, so append the final event first.
+
+Read `db.gameLedger` ordered by sequence for a game's history. This view joins
+events to the series and game timestamps. Active runs expire exactly 336 hours
+after start. The view reports EXPIRED and uses the deadline as endedAt without
+a scheduled job. The underlying Game row can still say ACTIVE. Filter live games
+by both ACTIVE and expiresAt greater than the current time. Database triggers
+block late writes. Expiration preserves the history.
+
+The migration contains SQL checks, triggers and a view. Preserve these in future
+migrations. Run `tests/ledger.sql` using psql with ON_ERROR_STOP enabled on a
+migrated database. The test rolls back all fixtures.
+
+## Guest game API
+
+Serve the frontend and `/api` on the same origin (or proxy `/api` there).
+The HTTP-only guest cookie lasts 90 days since last use. Only its SHA-256
+digest is stored. Clearing it loses access to the guest's games. The game
+deadline is independent of session renewal.
+
+| Request | Result |
+| --- | --- |
+| POST /api/session | Establish or renew the guest cookie, 204. Optional before Play. |
+| POST /api/games | Create the guest if needed. Return 201 for a new run or 200 for the existing live run. |
+| GET /api/games/active | Return the guest's live game or `{"game":null}`. |
+| GET /api/games/:roomId | Return the owner's game, including closed runs. Missing or foreign rooms return 404. |
+
+Send an empty body or `{"playingDeck":"original"}` to start. To deliberately
+abandon the live run and start another, send `{"replaceRoomId":"<current ID>"}`.
+A stale ID returns 409 and a missing session returns 401. Establish the guest
+session before enabling concurrent requests from a new browser.
+
+Game responses wrap the snapshot in `game`. Use `game.path` for navigation
+and `game.roomId` for API calls. The state exposes suit/value IDs for card art,
+`remainingCards` as a count and `limit: null` for an unrestricted weapon.
+The server never sends the unseen deck.
+
+Run `bun run test:api` with local Neon credentials to run the isolated Worker
+integration tests. They roll back all database fixtures.
+
+## Gameplay
+
+Send JSON to `POST /api/games/:roomId/actions` using the guest cookie. Generate
+a fresh UUID per decision and use the latest game version. For example, to
+equip a visible diamond on the first turn, send
+
+```json
+{"actionId":"c88a1070-270e-410f-aa38-401350aff105","version":0,"type":"EQUIP","cardId":"diamonds-7"}
 ```
 
-```txt
-bun run deploy
-```
+| Type | Additional fields | Effect |
+| --- | --- | --- |
+| STRIKE, PUNCH | cardId | Fight a visible monster with a weapon or bare hands |
+| EQUIP | cardId | Equip a diamond from the room or bag |
+| DRINK | cardId | Use a heart from the room or bag once per room |
+| STORE | cardId | Move a visible heart into the bag |
+| FLEE | none | Spend an escape and deal a new room |
+| PURCHASE | cardId, mode | Use an ID from state.offers. STORE keeps the item in the bag. USE immediately equips or drinks it and closes the shop |
+| CLOSE_SHOP | none | Leave the shop |
+| ABANDON | none | End the run at any point |
 
-Bindings are declared in `cloudflare.config.ts`. To generate the `Env` type from it, run:
+Only PURCHASE, CLOSE_SHOP and ABANDON are available during a shop visit.
+The server persists offers when the shop opens after 10 actions, then after waits of 15, 20 and so on. Storing
+a purchase and closing the shop each advance the version without spending
+a turn. The server computes all costs and damage. When the game ends, the finish_run_v1 trigger computes Game.score and
+Game.summary from the ledger and final state in the same transaction.
+Both fields are null until a win or loss. The owner receives both on game
+reads, final actions and retries.
 
-```txt
-bun run typecheck
-```
+Scoring version 1 awards 10 points per defeated rank. A win adds 500 points,
+10 per remaining HP and 25 per unused escape. Gold spending has no effect.
+Damage counts actual HP lost. A lethal attack identifies the killer without
+crediting a kill. Escaped rooms are excluded and a win includes the final room.
 
-Then pass `Env` as the generic when instantiating `Hono`:
+Success returns `{ game, replayed }`. Replace local state with the returned
+game. Retry a lost response with the identical request. A retry returns the
+latest state with replayed set to true, even if the run has since ended.
 
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: Env }>()
-```
+- 400 indicates malformed input or extra fields.
+- 404 covers unknown games and missing or incorrect guest sessions.
+- 409 indicates a stale version, closed game, reused ID or unsupported rules.
+  A stale or closed response includes the latest game.
+- 422 indicates an illegal move. The error field explains why.
+
+Run `bun run test:actions` for offline rules tests and `bun run test:api` for
+the transaction and route checks. The Worker imports the pure combat and
+economy modules from Frontend/src/cards, so build from the full workspace.

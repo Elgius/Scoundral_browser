@@ -1,0 +1,94 @@
+generator client {
+  provider        = "prisma-client"
+  previewFeatures = ["views"]
+  output          = "../src/generated/prisma"
+  runtime         = "workerd"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GameStatus {
+  ACTIVE
+  WON
+  LOST
+  ABANDONED
+  EXPIRED
+}
+
+model Player {
+  sessionHash String?  @unique @db.Char(64)
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
+  games       Game[]
+  tutorial    TutorialProgress?
+}
+
+model TutorialProgress {
+  playerId       String    @id @db.Uuid
+  player         Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  lessonVersion  Int
+  version        Int       @default(0)
+  currentState   Json
+  lastActionId   String?   @db.Uuid
+  completedAt    DateTime? @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model Game {
+  id           String      @id @default(uuid()) @db.Uuid
+  roomId       String      @unique @default(cuid())
+  playerId     String      @db.Uuid
+  player       Player      @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  playingDeck  String      @default("original")
+  rulesVersion String
+  initialDeck  Json
+  currentState Json
+  version      Int         @default(0)
+  status       GameStatus  @default(ACTIVE)
+  score        Int?
+  summary      Json?
+  startedAt    DateTime    @default(now()) @db.Timestamptz(3)
+  lastActionAt DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime    @default(dbgenerated("(now() + '336:00:00'::interval)")) @db.Timestamptz(3)
+  endedAt      DateTime?   @db.Timestamptz(3)
+  events       GameEvent[]
+
+  @@index([playerId, status, expiresAt])
+  @@index([status, expiresAt])
+}
+
+model GameEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  gameId     String   @db.Uuid
+  game       Game     @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  sequence   Int
+  actionId   String   @db.Uuid
+  roomNumber Int?
+  type       String
+  payload    Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([gameId, sequence])
+  @@index([gameId, actionId])
+}
+
+/// Read-only projection defined by the ledger migration.
+view GameLedger {
+  id          String     @unique @db.Uuid
+  gameId      String     @db.Uuid
+  sequence    Int
+  actionId    String     @db.Uuid
+  roomNumber  Int?
+  type        String
+  payload     Json
+  createdAt   DateTime   @db.Timestamptz(3)
+  roomId      String
+  playingDeck String
+  startedAt   DateTime   @db.Timestamptz(3)
+  expiresAt   DateTime   @db.Timestamptz(3)
+  status      GameStatus
+  endedAt     DateTime?  @db.Timestamptz(3)
+}

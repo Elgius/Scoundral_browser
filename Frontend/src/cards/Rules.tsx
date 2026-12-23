@@ -1,0 +1,24 @@
+import { TutorialButton } from './TutorialButton'
+import type { Game } from '../api'
+import type { RefObject } from 'react'
+import { FLEE_LIMIT } from './combat'
+import { FIRST_SHOP, SHOP_DELAY } from './economy'
+
+export function Rules({ dialog, back, enter }: { enter?: (game: Game) => void, dialog: RefObject<HTMLDialogElement | null>, back: string }) {
+  return (
+    <dialog ref={dialog} aria-label="How to play">
+      <h2>How to play</h2>
+      {enter && <div className="learn-intro">
+        <TutorialButton enter={enter} />
+        <small>Practice with guided cards. Your place is saved automatically.</small>
+      </div>}
+      <p>Survive all 44 cards. Take three actions per room. Untouched cards stay for the next deal. You can flee up to {FLEE_LIMIT} times per run, even mid-room, while cards remain in the deck. Unplayed cards go to the bottom. You keep the results of actions already taken.</p>
+      <p>Clubs and spades deal their rank in damage. J, Q, K and A count as 11–14. Equip a diamond to reduce damage by its value. A fresh weapon can strike any rank. Each strike sets the wear limit to that monster’s rank. You can then hit that rank or lower. Barehanded fights leave the limit unchanged.</p>
+      <p>Drink a heart or store it for later. You can drink once per room. Drinking from your bag also costs an action.</p>
+      <p>Defeat a monster to earn its rank in gold. The Joker Shop first opens after {FIRST_SHOP} actions. Each visit adds {SHOP_DELAY} actions to the next wait. Escapes count as actions. Storing a purchase costs no action. Using it immediately closes the shop. Equipping or drinking costs one action. Gold and items reset each run.</p>
+      <h2>Scoring</h2>
+      <p>Earn 10 points per rank of each monster you defeat. Spending gold keeps your points intact. Clear the dungeon for 500 extra points, plus 10 per remaining HP and 25 per unused escape.</p>
+      <button onClick={()=>dialog.current?.close()}>{back}</button>
+    </dialog>
+  )
+}

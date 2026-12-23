@@ -1,19 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advanceRun, stockShop } from '../src/cards/economy.ts'
+import { advanceRun, stockShop, shopProgress } from '../src/cards/economy.ts'
 
-test('gold accumulates and the shop opens every fifth action across rooms', () => {
+test('gold accumulates and the shop opens after progressively longer waits', () => {
   let run = { actions: 0, gold: 0 }
-  for (const reward of [2, 13, 0, 0, 14, 0, 0, 0, 0, 0]) {
+  for (const reward of [2, 13, 0, 0, 14, ...Array(65).fill(0)]) {
     run = advanceRun(run, reward, false)
-    assert.equal(run.shopping, [5, 10].includes(run.actions))
+    assert.equal(run.shopping, [10, 25, 45, 70].includes(run.actions))
   }
   assert.equal(run.gold, 29)
 })
 
+test('the countdown resets after each visit', () => {
+  for (const [start, interval] of [[0, 10], [10, 15], [25, 20], [45, 25]]) {
+    for (let elapsed = 0; elapsed < interval; elapsed++) {
+      assert.deepEqual(shopProgress(start + elapsed), { interval, remaining: interval - elapsed })
+    }
+  }
+})
+
 test('a run ending on a shop turn skips the shop', () => {
-  assert.deepEqual(advanceRun({ actions: 4, gold: 10 }, 3, true),
-    { actions: 5, gold: 13, shopping: false })
+  assert.deepEqual(advanceRun({ actions: 9, gold: 10 }, 3, true),
+    { actions: 10, gold: 13, shopping: false })
 })
 
 test('each visit offers two distinct weapons and two distinct potions at double rank', () => {

@@ -18,6 +18,7 @@
   },
   "include": [
     "src",
+    "tests",
     "cloudflare.config.ts",
     ".cloudflare/types"
   ]
