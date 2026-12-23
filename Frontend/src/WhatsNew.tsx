@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react'
 
 // Change the version and highlights together to announce a release.
 const release = {
-  version: '0.0.1',
+  version: '0.0.2',
   highlights: [
-    ['Send feedback', 'Tap the bug icon during a run to report a problem or share an idea in up to 200 characters.'],
-    ['Save your run', 'Your progress saves when the Joker Shop opens or you return to the main menu.'],
-    ['Practice the basics', 'Open Help to start a guided tutorial. You can leave and pick up where you stopped.'],
+    ['Preview your move', 'Select a card to see HP changes, strike limits and which cards will stay. Fatal attacks ask for confirmation.'],
+    ['Practice your way', 'Choose Learn to play for five rooms with optional hints. After a defeat, replay the last room without changing your score.'],
+    ['Follow the action', 'Cards stay in place between moves. Watch your weapon block damage, the dungeon dim in danger and the Joker arrive at shop time.'],
+    ['Control animations', 'Open the Settings gear to turn animations on or off, follow your device setting or adjust sound.'],
   ],
 }
 

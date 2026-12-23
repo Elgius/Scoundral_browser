@@ -49,10 +49,11 @@
 .game-version button:is(:hover,:focus-visible) {color:var(--gold);text-decoration:underline}
 .dungeon dialog.whats-new {
   width:min(92vw,460px);max-height:90svh;padding:1em;
-  font-size:clamp(20px,5vw,25px);border-radius:8px;box-shadow:0 6px var(--ink);
+  font-size:clamp(18px,min(5.2vw,3svh),25px);border-radius:8px;box-shadow:0 6px var(--ink);
 }
+.dungeon dialog.whats-new[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .whats-new h2 {margin:0;color:var(--gold);font-size:1.45em;font-weight:400}
-.whats-new dl {text-align:left;margin:.8em 0 1em}
+.whats-new dl {text-align:left;margin:.8em 0 1em;overflow:auto}
 .whats-new dl div + div {margin-top:.65em;padding-top:.65em;border-top:2px solid #493661}
 .whats-new dt {color:var(--gold);font-size:1.1em}
 .whats-new dd {margin:.15em 0 0;color:#eee4ff}
