@@ -1,0 +1,16 @@
+{
+  "name": "scoundral",
+  "private": true,
+  "packageManager": "bun@1.3.13",
+  "workspaces": [
+    "Frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "bun run --parallel dev:frontend dev:backend",
+    "dev:frontend": "bun run --cwd Frontend dev",
+    "dev:backend": "bun run --cwd backend dev",
+    "build": "bun run --cwd Frontend build && bun run --cwd backend build",
+    "lint": "bun run --cwd Frontend lint"
+  }
+}
