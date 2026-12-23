@@ -9,6 +9,7 @@
       "name": "frontend",
       "version": "0.0.0",
       "dependencies": {
+        "@fontsource/jersey-10": "^5.3.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
@@ -177,6 +178,8 @@
     "@eslint/object-schema": ["@eslint/object-schema@3.0.5", "", {}, "sha512-vqTaUEgxzm+YDSdElad6PiRoX4t8VGDjCtt05zn4nU810UIx/uNEV7/lZJ6KwFThKZOzOxzXy48da+No7HZaMw=="],
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
+
+    "@fontsource/jersey-10": ["@fontsource/jersey-10@5.3.1", "", {}, "sha512-tJhUYIMt3QXXpifrnu30Vd3INe4Pp6ReY8oNITJeNDXlyyN+BXGclkRDnvBHpfaMonF1LDol3uWXaNuYxii2Uw=="],
 
     "@hono/cli": ["@hono/cli@1.0.1", "", { "dependencies": { "@bluwy/giget-core": "^0.1.7", "@inquirer/select": "^5.2.6", "commander": "^14.0.1", "esbuild": "^0.25.10", "hono": "^4.9.12 || ^5.0.0-0" }, "bin": { "hono": "dist/cli.js" } }, "sha512-F9hCEZ64AMP2lv9s8Gw1vX6KabhD9cHpQW/b6YqU5C6gZig4axjke5fHMg0ILYc4OFxWpt50QMXdtvyR4BlfnQ=="],
 
