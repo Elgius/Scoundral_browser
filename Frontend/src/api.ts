@@ -1,3 +1,6 @@
+import { GameError, read, recover, write } from './recovery.ts'
+export { GameError }
+
 export type Face = {
   id: string
   suit: 'hearts' | 'diamonds' | 'clubs' | 'spades'
@@ -36,40 +39,94 @@ export type Move =
   | { type: 'STRIKE' | 'PUNCH' | 'STORE' | 'EQUIP' | 'DRINK', cardId: string }
   | { type: 'PURCHASE', cardId: string, mode: 'STORE' | 'USE' }
 
-export class GameError extends Error {
-  game?: Game
-  constructor(message: string, game?: Game) {
-    super(message)
-    this.game = game
+// Get the guest cookie before creating the first run. If the creation
+// response is lost, subsequent attempts will find the same player's game.
+let guestKnown = false
+async function ensureGuest() {
+  if (!guestKnown) {
+    await recover('/api/session', {})
+    guestKnown = true
   }
 }
 
-async function request(path: string, body?: object, signal?: AbortSignal) {
-  const response = await fetch('/api/games' + path, {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body && JSON.stringify(body),
-    signal: signal ?? AbortSignal.timeout(20000),
-  })
-  if (response.status >= 500) throw new Error('Server unavailable')
-  const data = await response.json()
-  if (!response.ok) throw new GameError(data.error, data.game)
-  return data.game as Game
+async function request(path: string, body?: object, signal?: AbortSignal): Promise<Game> {
+  const data = await recover('/api/games' + path, body, signal)
+  if (data.game) guestKnown = true
+  return data.game
 }
 
-export const startTutorial = () => request('/tutorial', {})
-export const activeGame = (): Promise<Game | null> => request('/active')
-export const startGame = (replaceRoomId?: string) => request('', { replaceRoomId })
-export const loadGame = (id: string, signal: AbortSignal) => request('/' + encodeURIComponent(id), undefined, signal)
+type Command = Move & { actionId: string, version: number }
+const pendingKey = (id: string) => 'scoudral:pending:' + id
 
-export async function submit(game: Game, move: Move) {
-  const body = { ...move, actionId: crypto.randomUUID(), version: game.version }
-  const path = '/' + game.roomId + '/actions'
+async function dispatch(id: string, command: Command, signal?: AbortSignal) {
+  const key = pendingKey(id)
+  const serialized = JSON.stringify(command)
+  write(key, serialized)
   try {
-    return await request(path, body)
+    const game = await request('/' + encodeURIComponent(id) + '/actions', command, signal)
+    if (read(key) === serialized) write(key)
+    return game
   } catch (error) {
-    // A lost response might already have committed. Retry the identical decision.
-    if (error instanceof GameError) throw error
-    return request(path, body)
+    // A cancelled page load is not proof that a pending move failed.
+    if (error instanceof GameError && read(key) === serialized) write(key)
+    throw error
   }
+}
+
+export function submit(game: Game, move: Move) {
+  return dispatch(game.roomId, { ...move, actionId: crypto.randomUUID(), version: game.version })
+}
+
+async function reconcile(game: Game, signal?: AbortSignal) {
+  const key = pendingKey(game.roomId)
+  const raw = read(key)
+  if (!raw) return game
+  let command: Command | undefined
+  try { command = JSON.parse(raw) } catch { /* Ignore an incomplete record. */ }
+  // A higher version means this action committed or another tab moved first.
+  if (!command?.actionId || command.version !== game.version || game.status !== 'ACTIVE') {
+    write(key)
+    return game
+  }
+  try {
+    return await dispatch(game.roomId, command, signal)
+  } catch (error) {
+    if (error instanceof GameError && error.game) return error.game
+    throw error
+  }
+}
+
+export async function loadGame(id: string, signal: AbortSignal) {
+  try {
+    const game = await request('/' + encodeURIComponent(id), undefined, signal)
+    signal.throwIfAborted()
+    return await reconcile(game, signal)
+  } catch (error) {
+    if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') write(pendingKey(id))
+    throw error
+  }
+}
+
+export async function activeGame(): Promise<Game | null> {
+  const game = await request('/active')
+  return game && reconcile(game)
+}
+
+export async function startGame(replaceRoomId?: string) {
+  try {
+    if (!replaceRoomId) await ensureGuest()
+    return await reconcile(await request('', { replaceRoomId }))
+  } catch (error) {
+    // A replacement can commit even if its first response was lost.
+    if (error instanceof GameError && error.message === 'ACTIVE_GAME_CHANGED') {
+      const current = await activeGame()
+      if (current) return current
+    }
+    throw error
+  }
+}
+
+export async function startTutorial() {
+  await ensureGuest()
+  return reconcile(await request('/tutorial', {}))
 }

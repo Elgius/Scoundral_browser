@@ -1,3 +1,4 @@
+import { digest } from '../src/rateLimit'
 import { lessons } from '../../Frontend/src/cards/tutorial'
 import { Hono } from 'hono'
 import { api, type ApiEnv } from '../src/api'
@@ -29,7 +30,7 @@ test.get('/', async c => {
         check(res.status === status, path + ' expected ' + status + ' got ' + res.status)
         const header = res.headers.get('set-cookie') ?? ''
         const json = status === 204 ? {} : await res.json() as {game?: ReturnType<typeof publicGame>}
-        return { game: json.game, cookie: header.split(';')[0], header }
+        return { game: json.game, retryAfter: res.headers.get('retry-after'), cookie: header.split(';')[0], header }
       }
       check((await request('games/active', 200)).game === null, 'empty guest')
       await request('games', 400, '', { playingDeck: 'unknown' })
@@ -49,6 +50,15 @@ test.get('/', async c => {
       const other = await request('session', 204, '', {})
       await request(path, 404, other.cookie)
       await request(path, 404)
+      // Use a fresh timestamp rather than the long test transaction's start time.
+      const currentPlayer = await tx.player.findFirstOrThrow({ where: { id: { not: stored.playerId },
+        sessionHash: await digest(other.cookie.split('=')[1]) } })
+      const fresh = await tx.game.create({ data: {
+        ...opening(), playerId: currentPlayer.id, startedAt: new Date(),
+      } })
+      const cooldown = await request('games', 429, other.cookie, { replaceRoomId: fresh.roomId })
+      check(Number(cooldown.retryAfter) > 0, 'creation cooldown')
+      check((await request('games', 200, other.cookie, {})).game?.roomId === fresh.roomId, 'cooldown preserves resume')
       const tutorial = 'games/tutorial'
       const practice = (await request(tutorial, 200, cookie, {})).game
       check(practice?.version === 0 && practice.roomId === 'tutorial', 'practice started')

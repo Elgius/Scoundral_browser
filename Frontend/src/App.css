@@ -23,3 +23,13 @@
   .dungeon .shop-status {flex-direction:column;justify-content:center;gap:2px;font-size:18px;height:56px;min-width:112px}
   .shop-status .shop-countdown {border:0;padding:0;text-align:center}
 }
+
+.connection {
+  width:min(90vw,370px);padding:1em;text-align:center;font:26px/1.1 'Jersey 10',monospace;
+  color:#fff4d9;background:#201933;border:3px solid #ffcd60;border-radius:8px;box-shadow:0 6px #100920;
+}
+.connection::backdrop {background:#100318cf}
+.connection h2 {margin:0;color:#ffcd60;font-size:1.4em;font-weight:400}
+.connection p {margin:.65em 0}
+.connection button {display:block;margin:.65em auto;padding:.24em 1em;background:#ffcd60;border:0;border-radius:4px;color:#201933;font:inherit;cursor:pointer}
+.connection a {display:inline-block;margin-top:.5em;color:#e7d6ff;font-size:.85em}

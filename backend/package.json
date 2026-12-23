@@ -9,6 +9,7 @@
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "test:actions": "node --test tests/actions.test.mjs",
+    "test:limits": "node --test tests/rateLimit.test.mjs",
     "test:api": "sh tests/api.sh",
     "postinstall": "prisma generate"
   },

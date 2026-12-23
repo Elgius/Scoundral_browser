@@ -11,14 +11,15 @@ export default function App() {
   const [game, setGame] = useState<Game>()
   const [existing, setExisting] = useState<Game>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => location.search === '?session=lost'
+    ? 'Your guest session is no longer available. Start a new game to play again.' : '')
   const confirmNew = useRef<HTMLDialogElement>(null)
   const help = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     if (roomId && !game) {
-      loadGame(roomId, AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]))
+      loadGame(roomId, controller.signal)
         .then(setGame).catch(err => {
           if (!controller.signal.aborted) setError(err instanceof GameError && err.message === 'GAME_NOT_FOUND'
             ? 'This game is unavailable in this browser.' : 'Could not load your game.')

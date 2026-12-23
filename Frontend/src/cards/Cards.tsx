@@ -5,12 +5,12 @@ import { Leaderboard } from './Leaderboard'
 import { Results } from './Results'
 import { Shop } from './Shop'
 import { shopProgress } from "./economy"
-import { GameError, startGame, submit, type Face, type Game, type Move, type Offer } from "../api"
+import { GameError, loadGame, startGame, submit, type Face, type Game, type Move, type Offer } from "../api"
 import { jokerFace } from "./jokerFace"
 import { Rules } from "./Rules"
 import { feedback } from "./feedback"
 import { FLEE_LIMIT, weaponWarning } from "./combat"
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import '@fontsource/jersey-10/latin-400.css'
 import { Icon } from './Icon'
 import { Mist } from './Mist'
@@ -105,6 +105,53 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     setNotice(message)
     alertDialog.current?.showModal()
   }
+  function applyRemote(next: Game) {
+    if (next.version === snapshot.version && next.status === snapshot.status) return
+    inventory.current?.close()
+    escapeDialog.current?.close()
+    downgrade.current?.close()
+    setReplacement(undefined)
+    clear()
+    setSnapshot(next)
+  }
+
+  const synchronize = useEffectEvent(async (signal: AbortSignal) => {
+    if (locked.current || over || document.hidden) return
+    locked.current = true
+    setPending(true)
+    try {
+      const next = await loadGame(snapshot.roomId, signal)
+      if (!signal.aborted) applyRemote(next)
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
+        location.replace('/?session=lost')
+      } else {
+        notify('Could not synchronize the room. Reload to check your saved game.')
+      }
+    } finally {
+      locked.current = false
+      setPending(false)
+    }
+  })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const sync = () => void synchronize(controller.signal)
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    window.addEventListener('focus', sync)
+    document.addEventListener('visibilitychange', sync)
+    if (!navigator.onLine) sync()
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+      window.removeEventListener('focus', sync)
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [])
+
   async function restart() {
     if (locked.current) return
     locked.current = true
@@ -151,10 +198,11 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       return next.state
     } catch (error) {
       if (error instanceof GameError && error.game) {
-        setSnapshot(error.game)
-        clear()
+        applyRemote(error.game)
         if (error.game.status === 'ACTIVE') notify('This run changed in another tab. The latest room is now shown.')
-      } else if (error instanceof GameError && error.message !== 'GAME_NOT_FOUND') {
+      } else if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
+        location.replace('/?session=lost')
+      } else if (error instanceof GameError) {
         notify('That move is unavailable. Choose another action.')
       } else {
         notify('Could not confirm the move. Reload to check your saved game.')

@@ -1,3 +1,4 @@
+import { limited } from './rateLimit'
 import { finished, lessonVersion, practice, publicTutorial, teach } from './tutorial'
 import { parseCommand, resolve } from './actions'
 import { Hono } from 'hono'
@@ -37,8 +38,16 @@ api.post('/games', async c => {
   if (input.replaceRoomId && input.replaceRoomId !== active?.roomId) {
     return c.json({ error: 'ACTIVE_GAME_CHANGED' }, 409)
   }
+  if (active && !input.replaceRoomId) return c.json({ game: publicGame(active) })
+
+  // The player row is locked by session(). Check before abandoning a live run.
+  const [recent] = await db.$queryRaw<{ wait: number }[]>`
+    SELECT ceil(extract(epoch FROM "startedAt" + interval '3 seconds' - clock_timestamp()))::int AS wait
+    FROM "Game" WHERE "playerId" = ${playerId}::uuid
+      AND "startedAt" > statement_timestamp() - interval '3 seconds'
+    ORDER BY "startedAt" DESC LIMIT 1`
+  if (recent?.wait > 0) return limited('creation-cooldown', recent.wait)
   if (active) {
-    if (!input.replaceRoomId) return c.json({ game: publicGame(active) })
     const last = await db.gameEvent.findFirstOrThrow({
       where: { gameId: active.id }, orderBy: { sequence: 'desc' }, select: { sequence: true },
     })

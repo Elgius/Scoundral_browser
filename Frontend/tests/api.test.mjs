@@ -8,6 +8,7 @@ test('guest game lifecycle uses the same origin and explicit replacement', async
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push([url, options.method, options.body && JSON.parse(options.body)])
+    if (url === '/api/session') return new Response(null, { status: 204 })
     return Response.json({ game: url.endsWith('/active') ? null : game })
   })
   assert.equal(await activeGame(), null)
@@ -16,6 +17,7 @@ test('guest game lifecycle uses the same origin and explicit replacement', async
   await startGame('demo')
   assert.deepEqual(requests, [
     ['/api/games/active', 'GET', undefined],
+    ['/api/session', 'POST', {}],
     ['/api/games', 'POST', {}],
     ['/api/games/demo', 'GET', undefined],
     ['/api/games', 'POST', { replaceRoomId: 'demo' }],

@@ -111,3 +111,35 @@ latest state with replayed set to true, even if the run has since ended.
 Run `bun run test:actions` for offline rules tests and `bun run test:api` for
 the transaction and route checks. The Worker imports the pure combat and
 economy modules from Frontend/src/cards, so build from the full workspace.
+
+## Traffic limits and recovery
+
+The Worker checks the following Cloudflare rate limit bindings before opening
+a database transaction. Limits are approximate per Cloudflare location. Keep
+their numeric namespaces distinct from other Workers in the same account.
+
+| Budget | Requests per minute | Key |
+| --- | ---: | --- |
+| All API traffic | 300 | IP |
+| Session endpoint and anonymous allocations | 10 | IP |
+| Game and tutorial starts | 30 | IP |
+| Game and tutorial starts | 10 | Guest |
+| State reads | 60 | Guest or anonymous IP |
+| Actions | 120 | Guest or anonymous IP |
+
+Guest keys use a digest of the session cookie. An expired or forged token must
+also pass the allocation check before creating a player. Game creation has a
+separate three-second cooldown under the player lock in PostgreSQL. A request
+to resume the current game skips this cooldown. HTTP 429 includes Retry-After
+in seconds. Edge limits use a conservative full minute, and the creation
+cooldown reports its remaining seconds.
+
+The browser stores the pending command per room and any retry deadline in
+sessionStorage. After a reload, it reads the current game before resubmitting
+a matching command. If the version advanced or the game ended, it uses the
+server snapshot instead. Storage restrictions can prevent recovery across a
+reload. In-memory retries still use the same action ID. A healthy visible game
+does not poll. Network changes and returning to the tab trigger a state check.
+
+Use `bun run test:limits` for routing and budget checks, `bun run test:api`
+for the transactional cooldown, and `bun run test` in Frontend for retries.
