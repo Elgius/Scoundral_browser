@@ -16,6 +16,7 @@ export function Rules({ dialog, back, enter }: { enter?: (game: Game) => void, d
       <p>Clubs and spades deal their rank in damage. J, Q, K and A count as 11–14. Equip a diamond to reduce damage by its value. A fresh weapon can strike any rank. Each strike sets the wear limit to that monster’s rank. You can then hit that rank or lower. Barehanded fights leave the limit unchanged.</p>
       <p>Drink a heart or store it for later. You can drink once per room. Drinking from your bag also costs an action.</p>
       <p>Defeat a monster to earn its rank in gold. The Joker Shop first opens after {FIRST_SHOP} actions. Each visit adds {SHOP_DELAY} actions to the next wait. Escapes count as actions. Storing a purchase costs no action. Using it immediately closes the shop. Equipping or drinking costs one action. Gold and items reset each run.</p>
+      <p>Your run saves when the shop opens, when the run ends, or when you return to the menu or enter practice. Refreshing discards moves since the last save.</p>
       <h2>Scoring</h2>
       <p>Earn 10 points per rank of each monster you defeat. Spending gold keeps your points intact. Clear the dungeon for 500 extra points, plus 10 per remaining HP and 25 per unused escape.</p>
       <button onClick={()=>dialog.current?.close()}>{back}</button>

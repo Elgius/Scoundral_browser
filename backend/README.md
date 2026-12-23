@@ -72,7 +72,10 @@ session before enabling concurrent requests from a new browser.
 Game responses wrap the snapshot in `game`. Use `game.path` for navigation
 and `game.roomId` for API calls. The state exposes suit/value IDs for card art,
 `remainingCards` as a count and `limit: null` for an unrestricted weapon.
-The server never sends the unseen deck.
+Active runs include an `upcoming` preview bounded by the maximum number of
+draws before the next shop, including escapes. The preview can include all
+remaining cards late in a run. `nextStock` previews the next shop. The server
+replays submitted moves against its own deck and stock.
 
 Run `bun run test:api` with local Neon credentials to run the isolated Worker
 integration tests. They roll back all database fixtures.
@@ -81,8 +84,8 @@ integration tests. They roll back all database fixtures.
 
 Send JSON to `POST /api/games/:roomId/actions` using the guest cookie. Generate
 a fresh UUID per checkpoint and use the latest confirmed game version. Send
-one to eight ordered moves. The server validates all moves before writing any
-events and advances the version once per checkpoint. A deal, shop opening or
+one to forty ordered moves. The server validates all moves before writing any
+events and advances the version once per checkpoint. A batch may span rooms. A shop opening or
 game-ending move must come last. Each move retains its own ledger ID.
 
 ```json
@@ -154,12 +157,9 @@ to resume the current game skips this cooldown. HTTP 429 includes Retry-After
 in seconds. Edge limits use a conservative full minute, and the creation
 cooldown reports its remaining seconds.
 
-The browser stores the pending checkpoint per room and any retry deadline in
-sessionStorage. After a reload, it reads the current game before resubmitting
-a matching checkpoint. If the version advanced or the game ended, it uses the
-server snapshot instead. Storage restrictions can prevent recovery across a
-reload. In-memory retries still use the same action ID. A healthy visible game
-does not poll. Network changes and returning to the tab trigger a state check.
-
-Use `bun run test:limits` for routing and budget checks, `bun run test:api`
-for the transactional cooldown, and `bun run test` in Frontend for retries.
+Normal runs keep moves in memory between checkpoints. Opening a shop saves
+in the background. Finishing the run, returning to the menu or entering the
+tutorial waits for confirmation. Refreshing restores the server checkpoint
+and discards unsaved moves. Network retries reuse the original checkpoint ID.
+The browser still honors the retry deadline in sessionStorage. Practice
+uses its own room checkpoints and recovery.

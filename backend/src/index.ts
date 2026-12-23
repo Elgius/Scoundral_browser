@@ -7,7 +7,7 @@ import { createDb } from './db'
 
 const app = new Hono<ApiEnv>()
 
-app.use('/api/*', bodyLimit({ maxSize: 1024 }), async (c, next) => {
+app.use('/api/*', bodyLimit({ maxSize: 8192 }), async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   const origin = c.req.header('Origin')
   if (c.req.method === 'POST' && origin && origin !== new URL(c.req.url).origin) {

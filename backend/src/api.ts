@@ -3,7 +3,8 @@ import { finished, lessonVersion, practice, publicTutorial, teach } from './tuto
 import { parseCheckpoint, resolve } from './actions'
 import { Hono } from 'hono'
 import type { Game, Prisma } from './generated/prisma/client'
-import { opening, publicGame, type GameState } from './game'
+import { stockShop } from '../../Frontend/src/cards/economy.ts'
+import { opening, publicGame, type GameState, type RunState } from './game'
 import { session } from './session'
 
 export type ApiEnv = { Bindings: Env, Variables: { tx: Prisma.TransactionClient } }
@@ -173,15 +174,15 @@ api.post('/games/:roomId/actions', async c => {
     return c.json({ error: 'UNSUPPORTED_RULES' }, 409)
   }
 
-  let state = game.currentState as GameState
+  let state = game.currentState as RunState
   let status: Game['status'] = 'ACTIVE'
   const events: Prisma.GameEventCreateManyInput[] = []
   for (const [index, move] of moves.entries()) {
-    const outcome = resolve(state, move)
+    const outcome = resolve(state, move, () => state.nextStock ?? stockShop())
     if ('error' in outcome) return c.json({ ...outcome, game: current }, 422)
-    // Never allow a batch to guess hidden draws or play past game over.
-    if (index < moves.length - 1 && (outcome.status !== 'ACTIVE' ||
-        outcome.state.round !== state.round || (!state.shopping && outcome.state.shopping))) {
+    // Checkpoints can span rooms but must stop at a new shop or game over.
+    const opened = !state.shopping && outcome.state.shopping
+    if (index < moves.length - 1 && (outcome.status !== 'ACTIVE' || opened)) {
       return c.json({ error: 'CHECKPOINT_REQUIRED', game: current }, 422)
     }
     const moveId = index === 0 ? actionId : crypto.randomUUID()
@@ -191,7 +192,7 @@ api.post('/games/:roomId/actions', async c => {
     ]) {
       events.push({ ...event, gameId: game.id, actionId: moveId, sequence: game.lastSequence + events.length + 1 })
     }
-    state = outcome.state
+    state = { ...outcome.state, nextStock: opened || !state.nextStock ? stockShop() : state.nextStock }
     status = outcome.status
   }
   await db.gameEvent.createMany({ data: events })

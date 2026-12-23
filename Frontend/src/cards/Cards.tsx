@@ -6,12 +6,12 @@ import { Leaderboard } from './Leaderboard'
 import { Results } from './Results'
 import { Shop } from './Shop'
 import { shopProgress } from "./economy"
-import { GameError, loadGame, startGame, runSession, type Face, type Game, type Move, type Offer } from "../api"
+import { GameError, startGame, runSession, type Face, type Game, type Move, type Offer } from "../api"
 import { jokerFace, warmShop } from "./jokerFace"
 import { Rules } from "./Rules"
 import { feedback } from "./feedback"
 import { FLEE_LIMIT, weaponWarning } from "./combat"
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import '@fontsource/jersey-10/latin-400.css'
 import { Icon } from './Icon'
 import { Mist } from './Mist'
@@ -56,7 +56,7 @@ function face(card: Face | Offer): Card {
 
 export default function Cards({ initial, enter }: { initial: Game, enter: (game: Game) => void }) {
   const [snapshot, setSnapshot] = useState(initial)
-  const [run] = useState(() => runSession(initial))
+  const [run] = useState(() => runSession(initial, handleRunError))
   useEffect(warmShop, [])
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
@@ -134,7 +134,6 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     location.replace(returnRoom ? '/play/room:' + returnRoom : '/')
   }
   function applyRemote(next: Game) {
-    run.reset(next)
     inventory.current?.close()
     escapeDialog.current?.close()
     downgrade.current?.close()
@@ -143,52 +142,12 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     setSnapshot(next)
   }
 
-  const synchronize = useEffectEvent(async (signal: AbortSignal) => {
-    if (locked.current || over || (document.hidden && !run.dirty())) return
-    locked.current = true
-    setPending(true)
-    try {
-      const dirty = run.dirty()
-      const next = dirty ? await run.flush() : await loadGame(snapshot.roomId, signal)
-      if (!signal.aborted && (dirty || next.version !== snapshot.version || next.status !== snapshot.status)) applyRemote(next)
-    } catch (error) {
-      if (signal.aborted) return
-      if (error instanceof GameError) applyRemote(run.confirmed())
-      if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
-        location.replace('/?session=lost')
-      } else {
-        notify('Could not synchronize the room. Reload to check your saved game.')
-      }
-    } finally {
-      locked.current = false
-      setPending(false)
-    }
-  })
-
   useEffect(() => {
-    if (practice) {
-      const save = () => { void practice.flush() }
-      window.addEventListener('pagehide', save)
-      return () => window.removeEventListener('pagehide', save)
-    }
-    const save = () => { void run.flush().catch(() => { /* Reconcile on reload. */ }) }
+    if (!practice) return
+    const save = () => { void practice.flush() }
     window.addEventListener('pagehide', save)
-    const controller = new AbortController()
-    const sync = () => void synchronize(controller.signal)
-    window.addEventListener('online', sync)
-    window.addEventListener('offline', sync)
-    window.addEventListener('focus', sync)
-    document.addEventListener('visibilitychange', sync)
-    if (!navigator.onLine) sync()
-    return () => {
-      window.removeEventListener('pagehide', save)
-      controller.abort()
-      window.removeEventListener('online', sync)
-      window.removeEventListener('offline', sync)
-      window.removeEventListener('focus', sync)
-      document.removeEventListener('visibilitychange', sync)
-    }
-  }, [practice, run])
+    return () => window.removeEventListener('pagehide', save)
+  }, [practice])
 
   async function restart() {
     if (locked.current) return
@@ -241,7 +200,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
       setSnapshot(next)
       return next.state
     }
-    const result = run.play(snapshot, move)
+    const result = run.play(move)
     if (!result) return
     clear()
     if (!(result instanceof Promise)) {
@@ -251,24 +210,26 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     return confirmRun(result).then(next => next?.state)
   }
 
-  async function confirmRun(request: Promise<Game>) {
+  function handleRunError(error: unknown) {
+    applyRemote(run.confirmed())
+    if (error instanceof GameError && error.message === 'STALE_VERSION') {
+      notify('This run changed in another tab. The latest room is now shown.')
+    } else if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
+      location.replace('/?session=lost')
+    } else {
+      notify('The moves could not be saved. The last confirmed position is shown.')
+    }
+  }
+
+  async function confirmRun(request: Promise<Game | undefined>) {
     locked.current = true
     setPending(true)
     try {
       const next = await request
-      setSnapshot(next)
+      if (next) setSnapshot(next)
       return next
     } catch (error) {
-      if (error instanceof GameError) applyRemote(run.confirmed())
-      if (error instanceof GameError && error.message === 'STALE_VERSION') {
-        if (error.game?.status === 'ACTIVE') notify('This run changed in another tab. The latest room is now shown.')
-      } else if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') {
-        location.replace('/?session=lost')
-      } else if (error instanceof GameError) {
-        notify('The moves could not be saved. The last confirmed position is shown.')
-      } else {
-        notify('Could not confirm the move. Reload to check your saved game.')
-      }
+      handleRunError(error)
     } finally {
       locked.current = false
       setPending(false)
@@ -312,7 +273,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   const { interval, remaining } = shopProgress(game.actions)
   return <main ref={board} className="dungeon" data-tutorial={tutorial} aria-busy={pending} onKeyDown={e=>{if(e.key==='Escape')clear()}}>
     <Mist/>
-    {pending && <div className="save-status" role="status">Saving…</div>}
+    {pending && tutorial && <div className="save-status" role="status">Saving…</div>}
     <dialog ref={alertDialog} aria-label="Game update">
       <p>{notice}</p>
       <div className="dialog-choice">

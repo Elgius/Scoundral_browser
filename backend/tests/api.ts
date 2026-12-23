@@ -37,6 +37,7 @@ test.get('/', async c => {
       const { game, cookie, header } = await request('games', 201, '', {})
       check(header.includes('HttpOnly') && header.includes('Secure') && header.includes('SameSite=Lax'), 'cookie flags')
       check(game && game.state.hp === 20 && game.state.room.length === 4 && game.state.remainingCards === 40, 'opening')
+      check(game.upcoming.length === 18 && game.nextStock?.length === 4, 'bounded preview to shop')
       check(game.score === null && game.summary === null, 'active game has no result')
       check(!('deck' in game.state) && !('initialDeck' in game) && !('playerId' in game), 'private fields')
       const stored = await tx.game.findUniqueOrThrow({ where: { roomId: game.roomId } })
@@ -138,26 +139,28 @@ test.get('/', async c => {
       check(log.every((e, i) => e.sequence === i + 1 && e.endedAt), 'sequence and final metadata')
       const seed = opening()
       const ids = ['diamonds-7', 'clubs-9', 'hearts-3', 'spades-4']
+      const weapons = ['diamonds-2', 'diamonds-3', 'diamonds-4', 'diamonds-5', 'diamonds-6', 'diamonds-8']
+      const deck = seed.initialDeck.filter(card => !ids.includes(card.id) && !weapons.includes(card.id))
       const batchGame = await tx.game.create({ data: {
         ...seed, playerId: stored.playerId, currentState: {
           ...seed.currentState, room: ids.map(id => seed.initialDeck.find(card => card.id === id)!),
-          deck: seed.initialDeck.filter(card => !ids.includes(card.id)),
+          deck: [...deck.slice(0, 3), ...weapons.map(id => seed.initialDeck.find(card => card.id === id)!), ...deck.slice(3)],
         },
       } })
       const batchUrl = 'games/' + batchGame.roomId + '/actions'
       const moves = [{ type: 'EQUIP', cardId: ids[0] }, { type: 'STRIKE', cardId: ids[1] },
         { type: 'DRINK', cardId: ids[2] }]
       await request(batchUrl, 422, cookie, checkpoint(0, [moves[0], moves[0]]))
-      await request(batchUrl, 422, cookie, checkpoint(0, [...moves, { type: 'FLEE' }]))
+      await request(batchUrl, 422, cookie, checkpoint(0, [...moves, { type: 'EQUIP', cardId: 'missing' }]))
       check(await tx.gameEvent.count({ where: { gameId: batchGame.id } }) === 2, 'failed batches leave no events')
-      const batch = checkpoint(0, moves)
+      const batch = checkpoint(0, [...moves, { type: 'FLEE' }, ...weapons.map(cardId => ({ type: 'EQUIP', cardId }))])
       const dealt = (await request(batchUrl, 200, cookie, batch)).game!
-      check(dealt.version === 1 && dealt.state.round === 2 && dealt.state.actions === 3 &&
-        dealt.state.hp === 20 && dealt.state.gold === 9 && dealt.state.remainingCards === 37, 'checkpoint deal')
+      check(dealt.version === 1 && dealt.state.round === 5 && dealt.state.actions === 10 && dealt.state.shopping &&
+        dealt.state.hp === 20 && dealt.state.gold === 9 && dealt.state.remainingCards === 31, 'checkpoint deal')
       check((await request(batchUrl, 200, cookie, batch)).game?.version === 1, 'batch retry')
       await request(batchUrl, 409, cookie, { ...batch, moves: moves.slice(0, 2) })
       const accepted = await tx.gameEvent.findMany({ where: { gameId: batchGame.id, type: 'ACTION_ACCEPTED' } })
-      check(accepted.length === 3 && new Set(accepted.map(e => e.actionId)).size === 3, 'one ledger ID per move')
+      check(accepted.length === 10 && new Set(accepted.map(e => e.actionId)).size === 10, 'one ledger ID per move')
       await request(batchUrl, 200, cookie, { ...end, actionId: crypto.randomUUID() })
       // Seed a near-final room so the whole shop and end-of-run flow is deterministic.
       for (const hp of [4, 5]) {
@@ -172,9 +175,13 @@ test.get('/', async c => {
           const body = { actionId: crypto.randomUUID(), version, ...fields }
           return (await request(url + '/actions', 200, cookie, body)).game!
         }
+        await request(url + '/actions', 422, cookie, checkpoint(0, [
+          { type: 'PUNCH', cardId: 'clubs-2' }, { type: 'CLOSE_SHOP' },
+        ]))
         const shop = await act(0, { type: 'PUNCH', cardId: 'clubs-2' })
         check(shop.state.shopping && shop.state.offers.length === 4, 'shop opened')
         const offer = shop.state.offers[0]
+        check(offer.name === setup.currentState.nextStock?.[0].name, 'previewed shop matches')
         const reload = (await request(url, 200, cookie)).game!
         check(reload.state.offers[0].id === offer.id, 'stable stock')
         const bought = await act(1, { type: 'PURCHASE', cardId: offer.id, mode: 'STORE' })

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeGame, GameError, loadGame, startGame, submit } from '../src/api.ts'
+import { activeGame, GameError, loadGame, startGame, runSession } from '../src/api.ts'
 
-const game = { roomId: 'demo', version: 2 }
+const game = { roomId: 'demo', version: 2, status: 'ACTIVE', state: {} }
 
 test('guest game lifecycle uses the same origin and explicit replacement', async t => {
   const requests = []
@@ -32,19 +32,19 @@ test('lost purchase response retries once with the same version and action ID', 
     if (calls.length === 1) throw new TypeError('connection lost')
     return Response.json({ game: { ...game, version: 3 }, replayed: true })
   })
-  assert.equal((await submit(game, move)).version, 3)
+  assert.equal((await runSession(game).play(move)).version, 3)
   assert.equal(calls.length, 2)
   assert.deepEqual(calls[0], calls[1])
   const actionId = calls[0][1].actionId
   assert.ok(actionId)
-  assert.deepEqual(calls[0], ['/api/games/demo/actions', { ...move, version: 2, actionId }])
+  assert.deepEqual(calls[0], ['/api/games/demo/actions', { moves: [move], version: 2, actionId }])
 })
 
 test('version conflict provides the current snapshot without replaying a stale action', async t => {
   const current = { ...game, version: 4 }
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ error: 'STALE_VERSION', game: current }, { status: 409 }))
-  await assert.rejects(submit(game, { type: 'FLEE' }), error => {
+  await assert.rejects(runSession(game).play({ type: 'FLEE' }), error => {
     assert.ok(error instanceof GameError)
     assert.deepEqual(error.game, current)
     return true

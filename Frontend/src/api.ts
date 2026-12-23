@@ -1,6 +1,7 @@
 import { resumeTutorial } from './tutorialSave.ts'
+import type { stockShop } from './cards/economy.ts'
 import { resolve, type Move } from './cards/engine.ts'
-import { GameError, read, recover, write } from './recovery.ts'
+import { GameError, recover } from './recovery.ts'
 export { GameError, type Move }
 
 export type Face = {
@@ -23,6 +24,8 @@ export type RunSummary = {
   escapesUsed: number
 }
 export type Game = {
+  upcoming?: Face[]
+  nextStock?: ReturnType<typeof stockShop>
   tutorial?: boolean
   tutorialDeck?: Face[]
   score: number | null
@@ -53,115 +56,81 @@ async function request(path: string, body?: object, signal?: AbortSignal): Promi
   return data.game
 }
 
-type Checkpoint = { actionId: string, version: number, moves: Move[] }
-type Command = Checkpoint | (Move & { actionId: string, version: number })
-const pendingKey = (id: string) => 'scoudral:pending:' + id
-
-async function dispatch(id: string, command: Command, signal?: AbortSignal) {
-  const key = pendingKey(id)
-  const serialized = JSON.stringify(command)
-  write(key, serialized)
-  try {
-    const game = await request('/' + encodeURIComponent(id) + '/actions', command, signal)
-    if (read(key) === serialized) write(key)
-    return game
-  } catch (error) {
-    // A cancelled page load is not proof that a pending move failed.
-    if (error instanceof GameError && read(key) === serialized) write(key)
-    throw error
-  }
-}
-
-export function submit(game: Game, move: Move) {
-  return dispatch(game.roomId, { ...move, actionId: crypto.randomUUID(), version: game.version })
-}
-
-// Only predict moves that depend entirely on the visible cards. The server
-// supplies draws, shop stock and final scores, and validates each checkpoint.
-export function runSession(initial: Game) {
+// Keep drafts and in-flight retries in memory. Reloading reads the server
+// checkpoint without posting anything from the previous play session.
+export function runSession(initial: Game, onConflict: (error: unknown) => void = () => {}) {
   let confirmed = initial
-  let draft: Checkpoint | undefined
+  let current = initial
+  let moves: Move[] = []
   let saving: Promise<Game> | undefined
 
-  function reset(game: Game) {
-    draft = undefined
-    confirmed = game
-    return game
-  }
-
-  function flush() {
-    if (!draft) return Promise.resolve(confirmed)
-    return saving ??= dispatch(confirmed.roomId, draft).then(reset, error => {
-      if (error instanceof GameError) reset(error.game ?? confirmed)
+  function flush(): Promise<Game> {
+    if (saving) return moves.length ? saving.then(flush) : saving
+    if (!moves.length) return Promise.resolve(confirmed)
+    const batch = { version: confirmed.version, actionId: crypto.randomUUID(), moves }
+    moves = []
+    saving = request('/' + encodeURIComponent(confirmed.roomId) + '/actions', batch).then(game => {
+      if (game.version !== batch.version + 1) throw new GameError('STALE_VERSION', game)
+      confirmed = game
+      // The player may have bought items or played visible cards while the
+      // shop saved. No further deal can occur before the new preview arrives.
+      current = moves.length ? { ...current, version: game.version,
+        upcoming: game.upcoming, nextStock: game.nextStock } : game
+      return game
+    }).catch(error => {
+      moves = []
+      if (error instanceof GameError && error.game) confirmed = error.game
+      current = confirmed
       throw error
     }).finally(() => { saving = undefined })
+    return saving
   }
 
-  function play(game: Game, move: Move) {
-    if (saving || game.status !== 'ACTIVE') return
-    const { remainingCards, ...visible } = game.state
-    // A flee always needs a real deck. Never display a simulated deal.
-    const result = move.type === 'FLEE' ? null : resolve({ ...visible, deck: [] }, move, () => [])
-    if (result && 'error' in result) return
-    draft ??= { actionId: crypto.randomUUID(), version: confirmed.version, moves: [] }
-    draft.moves.push(move)
-    if (!result || result.status !== 'ACTIVE' || result.state.round !== visible.round ||
-        (!visible.shopping && result.state.shopping) || draft.moves.length >= 8) return flush()
-
-    const key = pendingKey(game.roomId)
-    const serialized = JSON.stringify(draft)
-    write(key, serialized)
-    // If storage is unavailable, confirm now instead of risking a lost draft.
-    if (read(key) !== serialized) return flush()
+  function play(move: Move): Game | Promise<Game | undefined> | undefined {
+    if (current.status !== 'ACTIVE') return
+    const { remainingCards, ...visible } = current.state
+    const spendsTurn = move.type !== 'CLOSE_SHOP' && !(move.type === 'PURCHASE' && move.mode === 'STORE')
+    if (saving && (move.type === 'FLEE' || (spendsTurn && visible.turn === 2))) {
+      return saving.then(() => play(move))
+    }
+    // During a rolling deploy an older server may omit the preview.
+    if (!current.upcoming) {
+      moves.push(move)
+      return flush()
+    }
+    const preview = current.upcoming
+    const result = resolve({ ...visible, deck: preview }, move, () => current.nextStock ?? [])
+    if ('error' in result) return
+    moves.push(move)
     const { deck, ...state } = result.state
-    // A local projection cannot contain any newly dealt cards.
-    if (deck.length) return flush()
-    return { ...game, state: { ...state, offers: state.offers ?? [], remainingCards } }
+    const opened = !visible.shopping && state.shopping
+    const needsStock = opened && !current.nextStock
+    current = { ...current, upcoming: deck, status: result.status,
+      state: { ...state, offers: state.offers ?? [],
+        remainingCards: remainingCards + deck.length - preview.length } }
+    // Older runs have no preselected stock until their first checkpoint.
+    if (result.status !== 'ACTIVE' || needsStock) return flush()
+    if (opened) void flush().catch(onConflict)
+    return current
   }
 
-  return { play, flush, reset, confirmed: () => confirmed, dirty: () => !!draft }
-}
-
-async function reconcile(game: Game, signal?: AbortSignal) {
-  if (game.tutorial) game = await resumeTutorial(game, signal)
-  const key = pendingKey(game.roomId)
-  const raw = read(key)
-  if (!raw) return game
-  let command: Command | undefined
-  try { command = JSON.parse(raw) } catch { /* Ignore an incomplete record. */ }
-  // A higher version means this action committed or another tab moved first.
-  if (!command?.actionId || command.version !== game.version || game.status !== 'ACTIVE') {
-    write(key)
-    return game
-  }
-  try {
-    return await dispatch(game.roomId, command, signal)
-  } catch (error) {
-    if (error instanceof GameError && error.game) return error.game
-    throw error
-  }
+  return { play, flush, confirmed: () => confirmed, dirty: () => !!saving || moves.length > 0 }
 }
 
 export async function loadGame(id: string, signal: AbortSignal) {
-  try {
-    const game = await request('/' + encodeURIComponent(id), undefined, signal)
-    signal.throwIfAborted()
-    return await reconcile(game, signal)
-  } catch (error) {
-    if (error instanceof GameError && error.message === 'GAME_NOT_FOUND') write(pendingKey(id))
-    throw error
-  }
+  const game = await request('/' + encodeURIComponent(id), undefined, signal)
+  signal.throwIfAborted()
+  return game.tutorial ? resumeTutorial(game, signal) : game
 }
 
 export async function activeGame(): Promise<Game | null> {
-  const game = await request('/active')
-  return game && reconcile(game)
+  return request('/active')
 }
 
 export async function startGame(replaceRoomId?: string) {
   try {
     if (!replaceRoomId) await ensureGuest()
-    return await reconcile(await request('', { replaceRoomId }))
+    return await request('', { replaceRoomId })
   } catch (error) {
     // A replacement can commit even if its first response was lost.
     if (error instanceof GameError && error.message === 'ACTIVE_GAME_CHANGED') {
@@ -174,5 +143,5 @@ export async function startGame(replaceRoomId?: string) {
 
 export async function startTutorial() {
   await ensureGuest()
-  return reconcile(await request('/tutorial', {}))
+  return resumeTutorial(await request('/tutorial', {}))
 }

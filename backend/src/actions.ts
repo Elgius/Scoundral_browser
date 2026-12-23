@@ -22,7 +22,7 @@ export function parseCommand(input: unknown): Command | null {
   return null
 }
 
-// A room has three actions, plus possible shop purchases and a shop close.
+// Allow a full shop interval, plus purchases and closing the shop.
 // Accept old single-move clients while the checkpoint client rolls out.
 export function parseCheckpoint(input: unknown) {
   if (!input || typeof input !== 'object' || !('moves' in input)) {
@@ -30,7 +30,7 @@ export function parseCheckpoint(input: unknown) {
     return command && { actionId: command.actionId, version: command.version, moves: [command] }
   }
   const { actionId, version, moves } = input as Record<string, unknown>
-  if (Object.keys(input).length !== 3 || !Array.isArray(moves) || !moves.length || moves.length > 8) return null
+  if (Object.keys(input).length !== 3 || !Array.isArray(moves) || !moves.length || moves.length > 40) return null
   const commands: Command[] = []
   for (const move of moves) {
     if (!move || typeof move !== 'object' || Array.isArray(move) || 'actionId' in move || 'version' in move) return null
