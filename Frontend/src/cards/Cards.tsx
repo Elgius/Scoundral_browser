@@ -1,3 +1,5 @@
+import { Settings, type SoundSettings } from './Settings'
+import { useAnimations } from './preferences'
 import { tutorialSession } from '../tutorialSave'
 import { TutorialButton } from './TutorialButton'
 import { challenges, explainAttempt, suggestMove } from './tutorial'
@@ -64,7 +66,7 @@ function face(card: Face | Offer): Card {
   return cards.find(item => item.id === card.id)!
 }
 
-export default function Cards({ initial, enter }: { initial: Game, enter: (game: Game) => void }) {
+export default function Cards({ initial, enter, sound, setSound }: SoundSettings & { initial: Game, enter: (game: Game) => void }) {
   const [record, setSnapshot] = useState(initial)
   const [replay, setReplay] = useState<Game>()
   const [stage, setStage] = useState<Game>()
@@ -93,7 +95,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
   const [selected,select]=useState<Card>()
   const [preview, setPreview] = useState<'Punch' | 'Store'>()
   const inventory = useRef<HTMLDialogElement>(null)
-  const [sound,setSound]=useState(true)
+  const animations = useAnimations()
   const audio=useRef<AudioContext|null>(null)
   const board = useRef<HTMLElement>(null)
   const prompt = useRef<HTMLDialogElement>(null)
@@ -384,7 +386,7 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
     STRIKE: 'Strike', PUNCH: 'Use bare hands against', EQUIP: 'Equip', STORE: 'Store', DRINK: 'Drink',
     FLEE: 'Flee', PURCHASE: 'Buy', CLOSE_SHOP: 'Leave the shop', ABANDON: '',
   }[lesson.type]
-  return <main data-danger={light.danger} data-health={light.health} data-final={light.final} data-outcome={light.outcome}
+  return <main data-animations={animations} data-danger={light.danger} data-health={light.health} data-final={light.final} data-outcome={light.outcome}
     data-moving={moving} data-selection={selected?.monster ? 'monster' : selected?.suit} ref={board} className="dungeon" data-tutorial={tutorial} aria-busy={busy} onKeyDown={e=>{if(e.key==='Escape')clear()}}>
     <Mist/>
     <div className="atmosphere" aria-hidden="true" />
@@ -419,14 +421,18 @@ export default function Cards({ initial, enter }: { initial: Game, enter: (game:
         } else if (item.suit === 'diamonds') equipCard(item, true)
         else act('Drink', item, true)
       }}/>}
-    <aside className="utilities" inert={busy}>
-      {replay ? <button className="exit-lesson" onClick={backToResults}>Exit replay</button> :
-      tutorial ? <button className="exit-lesson" onClick={leaveTutorial}>Exit tutorial</button> :
-      <button aria-label="Main menu" title="Main menu" onClick={async () => { if (await saveBeforeLeaving()) location.assign('/') }}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
-      <button aria-label="Sound" aria-pressed={sound} onClick={()=>setSound(!sound)}><Icon name="sound"/></button>
-      <button aria-label="How to play" onClick={() => (tutorial || replay || over ? rules : prompt).current?.showModal()}>?</button>
-      <ReportButton />
-      {!tutorial && !replay && <Leaderboard />}
+    <aside className="utilities">
+      <div className="utility-group" inert={busy}>
+        {replay ? <button className="exit-lesson" onClick={backToResults}>Exit replay</button> :
+        tutorial ? <button className="exit-lesson" onClick={leaveTutorial}>Exit tutorial</button> :
+        <button aria-label="Main menu" title="Main menu" onClick={async () => { if (await saveBeforeLeaving()) location.assign('/') }}><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1h2v2h2v2h2v2h2v2h-2v6H9v-5H7v5H3V9H1V7h2V5h2V3h2z"/></svg></button>}
+      </div>
+      <Settings sound={sound} setSound={setSound} />
+      <div className="utility-group" inert={busy}>
+        <button aria-label="How to play" onClick={() => (tutorial || replay || over ? rules : prompt).current?.showModal()}>?</button>
+        <ReportButton />
+        {!tutorial && !replay && <Leaderboard />}
+      </div>
     </aside>
     <header className="hud" inert={busy}>
       <div className="flame"><Icon name="torch"/></div>

@@ -1,3 +1,4 @@
+import { animationsEnabled, subscribeMotion } from './preferences'
 import type { Board, Card } from './engine'
 
 export type Action = 'Strike' | 'Punch' | 'Equip' | 'Store' | 'Drink' | 'Flee'
@@ -11,7 +12,7 @@ function offset(a: Point, b: Point) {
 }
 
 export function motionEnabled() {
-  return !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+  return !document.hidden && animationsEnabled() &&
     typeof Element.prototype.animate === 'function'
 }
 
@@ -20,20 +21,19 @@ export function motionEnabled() {
 function sequence(root: HTMLElement, signal: AbortSignal) {
   const effects: Animation[] = []
   const nodes: HTMLElement[] = []
-  const preference = matchMedia('(prefers-reduced-motion: reduce)')
+  const unsubscribe = subscribeMotion(skip)
   function skip() {
-    if (document.hidden || preference.matches) effects.forEach(a => a.finish())
+    if (!motionEnabled()) effects.forEach(a => a.finish())
   }
   function clear() {
     document.removeEventListener('visibilitychange', skip)
-    preference.removeEventListener('change', skip)
+    unsubscribe()
     signal.removeEventListener('abort', clear)
     effects.forEach(a => a.cancel())
     nodes.forEach(n => n.remove())
   }
   signal.addEventListener('abort', clear, { once: true })
   document.addEventListener('visibilitychange', skip)
-  preference.addEventListener('change', skip)
   function play(el: Element, frames: Keyframe[], duration: number, delay = 0) {
     const effect = el.animate(frames, { duration, delay, easing: 'ease-in-out', fill: 'both' })
     effects.push(effect)

@@ -68,9 +68,11 @@
   .dungeon footer{margin-top:3svh}
   .encounter{padding-top:3svh}
 }
-@media(prefers-reduced-motion:reduce){.dungeon .hand button,.dungeon *{animation:none;transition:none}}
+[data-animations=false] *,[data-animations=false] *::before,[data-animations=false] *::after {
+  animation:none!important;transition:none!important
+}
 .dungeon .entrance-fog {z-index:2;pointer-events:none}
-@media(prefers-reduced-motion:reduce){.dungeon .entrance-fog{display:none}}
+[data-animations=false] .entrance-fog {display:none}
 .attack-limit {display:flex;align-items:center;gap:.25em;white-space:nowrap}
 .dungeon:has(.hand [data-blocked=true]:is(:hover,:focus-visible,[aria-pressed=true])) .attack-limit {
   color:#ff8177;
@@ -80,7 +82,7 @@
 .dialog-choice button {min-width:4em}
 .dialog-choice button:last-child {background:#94374b}
 
-@media (prefers-reduced-motion:no-preference) {
+:where([data-animations=true]) {
   :is(.hand, .stock) button span {
     pointer-events:none;
     transform:perspective(850px) rotateX(0deg) rotateY(0deg);
@@ -106,11 +108,7 @@
   :is(.hand, .stock) button:focus-visible:not(:hover) span::after {
     animation:card-glint .65s ease-out forwards;
   }
-  @keyframes card-glint {
-    from {background-position:100% 100%;opacity:0}
-    50% {opacity:1}
-    to {background-position:0 0;opacity:0}
-  }
+
 }
 
 .hud .escape {font-size:.84em;white-space:nowrap}
@@ -212,3 +210,9 @@
 .report small {display:block;text-align:right;color:#e0caff;margin:.2em 0 .7em}
 .report .dialog-choice button:last-child {background:#47603d}
 .report button:disabled {opacity:.6}
+
+@keyframes card-glint {
+    from {background-position:100% 100%;opacity:0}
+    50% {opacity:1}
+    to {background-position:0 0;opacity:0}
+  }

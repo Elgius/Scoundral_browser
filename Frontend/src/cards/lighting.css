@@ -70,13 +70,13 @@
   background:#321633;border:2px solid #e89635;color:#ffda72;font-weight:400;
 }
 .dungeon .joker-front svg {width:91%;translate:0 -12%}
-@media(prefers-reduced-motion:no-preference) {
-  .atmosphere,.atmosphere::after,.dungeon .flame,.dungeon canvas:first-child {transition:opacity .55s ease,filter .4s ease}
-  .dungeon[data-health=critical] .atmosphere::after {animation:heartbeat 2.3s ease-in-out infinite}
-  .dungeon[data-health=critical] .health svg {animation:heart-beat 2.3s ease-in-out infinite}
+:where([data-animations=true]) {
+  .atmosphere,.atmosphere::after,&.dungeon .flame,&.dungeon canvas:first-child {transition:opacity .55s ease,filter .4s ease}
+  &.dungeon[data-health=critical] .atmosphere::after {animation:heartbeat 2.3s ease-in-out infinite}
+  &.dungeon[data-health=critical] .health svg {animation:heart-beat 2.3s ease-in-out infinite}
   .shop-sparks i {animation:shop-ember 1.75s ease-out infinite both}
 }
-@media(prefers-reduced-motion:reduce) {.shop-sparks {display:none}}
+[data-animations=false] .shop-sparks {display:none}
 @keyframes heartbeat {0%,42%,100%{opacity:.54} 12%,27%{opacity:.98} 20%{opacity:.69}}
 @keyframes heart-beat {0%,42%,100%{scale:1} 12%,27%{scale:1.13} 20%{scale:1.03}}
 @keyframes shop-ember {
@@ -85,6 +85,6 @@
   100% {opacity:0;translate:6px -54px;scale:.35}
 }
 .move-sprite.gold-roll {display:block;overflow:hidden;height:1em;color:var(--gold);text-align:center;line-height:1}
-@media(prefers-reduced-motion:no-preference) {
-  .dungeon[data-danger=true] .hand button:enabled:hover span::after {opacity:.5}
+:where([data-animations=true]) {
+  &.dungeon[data-danger=true] .hand button:enabled:hover span::after {opacity:.5}
 }

@@ -1,3 +1,5 @@
+import { Settings } from './cards/Settings'
+import { useAnimations } from './cards/preferences'
 import { WhatsNew } from './WhatsNew'
 import { Leaderboard } from './cards/Leaderboard'
 import { useEffect, useRef, useState } from 'react'
@@ -9,6 +11,8 @@ import { Mist } from './cards/Mist'
 import './App.css'
 
 export default function App() {
+  const animations = useAnimations()
+  const [sound, setSound] = useState(true)
   const roomId = location.pathname === '/tutorial' ? 'tutorial' : /^\/play\/room:([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)?.[1]
   const [game, setGame] = useState<Game>()
   const [existing, setExisting] = useState<Game>()
@@ -68,10 +72,10 @@ export default function App() {
     }
   }
 
-  if (game) return <Cards key={game.roomId} initial={game} enter={enter} />
-  return <main className="dungeon menu">
+  if (game) return <Cards sound={sound} setSound={setSound} key={game.roomId} initial={game} enter={enter} />
+  return <main data-animations={animations} className="dungeon menu">
     <Mist />
-    <aside className="utilities"><Leaderboard /></aside>
+    <aside className="utilities"><Settings sound={sound} setSound={setSound} /><Leaderboard /></aside>
     <img src="/sr-logo.png" alt="" />
     <h1>Scoudral <span>Reworked</span></h1>
     {error && <p role="alert">{error}</p>}

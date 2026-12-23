@@ -141,9 +141,9 @@
 .dungeon .shop-actions button:disabled {filter:saturate(.38);color:#ebdfed;--face:#61586c;--base:#44394f}
 .shop button:enabled:is(:hover,:focus-visible) {filter:brightness(1.12)}
 .shop :is(header,.shop-actions) button:enabled:active {translate:0 4px}
-@media (prefers-reduced-motion:no-preference) {
+:where([data-animations=true]) {
   .shop[open] {animation:open-shop .28s ease-out}
-  @keyframes open-shop {from {translate:0 12%;opacity:0} 75% {translate:0 -1%}}
+
   .stock button {animation:deal .32s backwards}
   .stock button:nth-child(2) {animation-delay:55ms}
   .stock button:nth-child(3) {animation-delay:110ms}
@@ -172,3 +172,5 @@
   .shop .stock {padding-block:1em .55em}
   .shop .checkout {padding-block:.5em .75em}
 }
+
+@keyframes open-shop {from {translate:0 12%;opacity:0} 75% {translate:0 -1%}}

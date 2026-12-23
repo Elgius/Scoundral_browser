@@ -1,10 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useAnimations } from './preferences'
+import { useEffect, useRef, useState } from 'react'
 import { disperse } from "./entrance"
 
 export function Mist() {
   const ref = useRef<HTMLCanvasElement>(null)
   const fog = useRef<HTMLCanvasElement>(null)
-  useEffect(() => disperse(fog.current!), [])
+  const animate = useAnimations()
+  // Enabling effects mid-run should not replay the opening fog.
+  const [entrance, setEntrance] = useState(animate)
+  if (!animate && entrance) setEntrance(false)
+  useEffect(() => {
+    if (entrance) return disperse(fog.current!)
+  }, [entrance])
   useEffect(() => {
     const canvas = ref.current!
     const ctx = canvas.getContext('2d')!
@@ -30,10 +37,10 @@ export function Mist() {
       ctx.putImageData(frame,0,0)
     }
     paint()
-    const timer = matchMedia('(prefers-reduced-motion: reduce)').matches ? undefined : setInterval(paint,85)
+    const timer = !animate ? undefined : setInterval(paint,85)
     window.addEventListener('resize',paint)
     return ()=>{ clearInterval(timer); window.removeEventListener('resize',paint) }
-  },[])
+  },[animate])
   return <>
     <canvas ref={ref} aria-hidden="true"/>
     <canvas className="entrance-fog" ref={fog} aria-hidden="true"/>

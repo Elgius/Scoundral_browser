@@ -13,7 +13,7 @@ function cloudField() {
 
 export function disperse(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
-  if (!ctx || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!ctx) return
 
   const noise = cloudField()
   const w = canvas.width = 240
@@ -47,5 +47,8 @@ export function disperse(canvas: HTMLCanvasElement) {
     id = requestAnimationFrame(draw)
   }
   draw(start)
-  return () => cancelAnimationFrame(id)
+  return () => {
+    cancelAnimationFrame(id)
+    ctx.clearRect(0, 0, w, h)
+  }
 }

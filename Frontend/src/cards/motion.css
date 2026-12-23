@@ -53,7 +53,7 @@
 .move-sprite.mote {width:.36em;height:.36em;background:#98ffbf;box-shadow:0 0 8px #2dff7e}
 .move-sprite.item span {display:block;width:min(20vw,14svh);aspect-ratio:.68;border-radius:6%}
 .move-sprite.fragment {color:#ffaba1}
-@media(prefers-reduced-motion:no-preference) {
+:where([data-animations=true]) {
   .rank-lock {animation:lock-in .26s ease-out}
   .hud .actions [data-next=true] {animation:next-action .85s ease-in-out infinite alternate}
   .damage-preview,.heal-preview {animation:forecast .17s ease-out;transform-origin:left;transition:width .16s,left .16s}
