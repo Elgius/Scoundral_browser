@@ -2,15 +2,15 @@
 
 ## Try the Green Series
 
-Choose this deck to face monsters with hidden poison. Block the entire hit to avoid getting poisoned.
+You guys loved the base deck so much, a new deck is available! (sorry if you rage quit too)
 
 ## Watch for the green skull
 
-Poison costs 1–3 HP per action, even when you flee. Drink a green antidote to clear it and save your health potion for later.
+Every deck other than the original deck has a mechanic. We are going to start with the green series and its poison mechanic!
 
 ## Explore the Joker Shop
 
-Each visit brings 2–5 distinct cards. Use the Grim Reaper to remove a card for free or the Oracle to peek at the next four draws.
+The Joker shop is revamped now with new Joker cards that are either going to make your runs easier or harder than it ever had to be
 
 ## Flee a fatal fight
 
