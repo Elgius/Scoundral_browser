@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig, loadEnv } from 'vite'
@@ -15,6 +16,7 @@ function logoUrl(mode: string) {
 
 export default defineConfig(({ mode }) => ({
   define: {
+    'import.meta.env.TEST_ROUTE': loadEnv(mode, resolve(import.meta.dirname, '..'), 'test').test === 'true',
     'import.meta.env.VITE_OG_IMAGE': JSON.stringify(logoUrl(mode)),
   },
   server: {

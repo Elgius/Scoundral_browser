@@ -2,7 +2,7 @@ import { Settings } from './cards/Settings'
 import { useAnimations } from './cards/preferences'
 import { WhatsNew } from './WhatsNew'
 import { Leaderboard } from './cards/Leaderboard'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { activeGame, GameError, loadGame, startGame, type Game } from './api'
 import Cards from './cards/Cards'
 import { TutorialButton } from './cards/TutorialButton'
@@ -10,7 +10,16 @@ import { Rules } from './cards/Rules'
 import { Mist } from './cards/Mist'
 import './App.css'
 
+const JokerTest = import.meta.env.TEST_ROUTE ? lazy(() => import('./cards/JokerTest')) : null
+
 export default function App() {
+  if (JokerTest && /^\/test\/?$/.test(location.pathname)) {
+    return <Suspense fallback={<main className="dungeon">Loading cards…</main>}><JokerTest /></Suspense>
+  }
+  return <GameApp />
+}
+
+function GameApp() {
   const animations = useAnimations()
   const [sound, setSound] = useState(true)
   const roomId = location.pathname === '/tutorial' ? 'tutorial' : /^\/play\/room:([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)?.[1]

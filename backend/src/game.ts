@@ -28,8 +28,7 @@ export function rememberRoom(previous: RunState, next: RunState, move: Move): Ru
   // Older checkpoints may have no preselected stock. Keep what the shop
   // actually offered, even if purchases later remove some of those items.
   const openedHere = !dealt && !previous.shopping && next.shopping
-  const roomStock = openedHere ? next.offers?.map(({ name, value, price, index, suit }) =>
-    ({ name, value, price, index, suit: suit === 'diamonds' ? 'diamonds' as const : 'hearts' as const }))
+  const roomStock = openedHere ? next.offers?.map(({ id, monster, ...item }) => item)
     : dealt ? next.nextStock : previous.roomStock ?? previous.nextStock ?? next.nextStock
   if (next.hp === 0 && (move.type === 'STRIKE' || move.type === 'PUNCH')) {
     return { ...next, roomStart: undefined, roomStock: undefined, review: {
@@ -77,13 +76,14 @@ export function opening() {
 export function publicGame(game: Game) {
   const { roomId, playingDeck, rulesVersion, version, startedAt, expiresAt, score } = game
   const expired = game.status === 'ACTIVE' && expiresAt.getTime() <= Date.now()
-  const { deck, turn, escapes, actions, nextStock, review } =
+  const { deck, room, shopping, offers, turn, escapes, actions, nextStock, review } =
     game.currentState as RunState
-  // A flee draws four and resets the turn. Every other completed room
-  // draws at most three. Reserve only enough cards to reach the next shop.
+  // A free removal can leave one extra space at the next deal, including
+  // when resuming after the Reaper has already left the shop.
+  const extra = (shopping && offers?.some(item => item.effect === 'REAP')) || room.length + turn < 4 ? 1 : 0
   const { remaining } = shopProgress(actions)
   const flights = Math.min(escapes, remaining)
-  const count = flights * 4 + Math.floor((turn + remaining - flights) / 3) * 3
+  const count = flights * 4 + Math.floor((turn + remaining - flights) / 3) * 3 + extra
   const upcoming = game.status === 'ACTIVE' && !expired ? deck.slice(0, count) : []
   return {
     upcoming, nextStock, roomId, path: `/play/room:${roomId}`, playingDeck, rulesVersion, version, startedAt, expiresAt,

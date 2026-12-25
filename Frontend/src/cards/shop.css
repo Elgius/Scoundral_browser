@@ -190,3 +190,12 @@
   .shop .departure {padding-bottom:.6em}
   .shop .shop-lesson {padding-block:.15em}
 }
+
+.dungeon dialog.shop .stock:has(> :nth-child(5)) {
+  display:flex;
+  gap:.55em;
+}
+.dungeon dialog.shop .stock:has(> :nth-child(5)) button {width:calc(20% - .45em)}
+@media (max-width:680px) and (orientation:portrait) and (min-height:611px) {
+  .dungeon dialog.shop .stock:has(> :nth-child(5)) button {width:min(29%,12svh)}
+}

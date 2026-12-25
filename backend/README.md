@@ -105,11 +105,12 @@ The legacy single-move format also works.
 | DRINK | cardId | Use a heart from the room or bag once per room |
 | STORE | cardId | Move a visible heart into the bag |
 | FLEE | none | Spend an escape and deal a new room |
+| REAP | cardId | Use Grim Reaper to remove one room card for free and close the shop |
 | PURCHASE | cardId, mode | Use an ID from state.offers. STORE keeps the item in the bag. USE immediately equips or drinks it and closes the shop |
 | CLOSE_SHOP | none | Leave the shop |
 | ABANDON | none | End the run at any point |
 
-Only PURCHASE, CLOSE_SHOP and ABANDON are available during a shop visit.
+Only PURCHASE, REAP, CLOSE_SHOP and ABANDON are available during a shop visit.
 The server persists offers when the shop opens after 10 actions, then after waits of 15, 20 and so on. Storing
 a purchase and closing the shop cost no turns. The server computes all costs and damage. When the game ends, the finish_run_v1 trigger computes Game.score and
 Game.summary from the ledger and final state in the same transaction.

@@ -27,6 +27,7 @@ test('a run ending on a shop turn skips the shop', () => {
 test('each visit offers two distinct weapons and two distinct potions at double rank', () => {
   for (let i = 0; i < 50; i++) {
     const stock = stockShop()
+    assert.deepEqual(stock.pop(), { name: 'Grim Reaper', effect: 'REAP', suit: 'spades', price: 0, index: 0, value: 0 })
     assert.deepEqual(stock.map(card => card.suit), ['diamonds', 'diamonds', 'hearts', 'hearts'])
     assert.equal(new Set(stock.map(card => card.value)).size, 4)
     for (const card of stock) {

@@ -131,7 +131,7 @@ test('room deals, bag use and fleeing play locally until a single background sho
   assert.equal(shop.state.hp, 14)
   assert.equal(shop.state.gold, 23)
   assert.equal(shop.state.shopping, true)
-  assert.equal(shop.state.offers.length, 4)
+  assert.equal(shop.state.offers.length, 5)
   assert.equal(fetch.mock.callCount(), 1)
   const options = fetch.mock.calls[0].arguments[1]
   const sent = JSON.parse(options.body)
@@ -228,9 +228,9 @@ test('bounded previews match full server deals through the 10, 15 and 20 action 
   })
   for (let i = 1; i <= 45; i++) {
     if (state.shopping) {
-      const close = { type: 'CLOSE_SHOP' }
-      state = resolve(state, close).state
-      run.play(close)
+      const visit = i === 11 ? { type: 'REAP', cardId: state.room[0].id } : { type: 'CLOSE_SHOP' }
+      state = resolve(state, visit).state
+      assert.deepEqual(run.play(visit).state, snapshot().state)
     }
     const move = i <= 3 ? { type: 'FLEE' } : { type: 'EQUIP', cardId: state.room[0].id }
     state = resolve(state, move, () => state.nextStock).state

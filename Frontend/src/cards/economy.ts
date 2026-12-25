@@ -14,16 +14,29 @@ export function shopProgress(actions: number) {
 const weapons = ['Jester’s Dagger', 'Harlequin Hammer', 'Fool’s Greataxe', 'Joker’s Excalibur']
 const potions = ['Jester’s Brew', 'Harlequin Tonic', 'Fool’s Elixir', 'Joker’s Heart']
 
-export function stockShop(random = Math.random) {
-  function pair(names: string[], suit: 'diamonds' | 'hearts', base: number) {
-    const indices = names.map((_, i) => i)
-    return [0, 1].map(() => {
-      const [index] = indices.splice(Math.floor(random() * indices.length), 1)
-      const value = base + index
-      return { name: names[index], suit, index, value, price: value * 2 }
-    })
+export type StockItem = {
+  name: string, suit: 'hearts' | 'diamonds' | 'spades', index: number,
+  value: number, price: number, effect?: 'REAP',
+}
+
+function items(names: string[], suit: 'diamonds' | 'hearts', base: number): StockItem[] {
+  return names.map((name, index) => {
+    const value = base + index
+    return { name, suit, index, value, price: value * 2 }
+  })
+}
+
+const weaponStock = items(weapons, 'diamonds', 11)
+const potionStock = items(potions, 'hearts', 5)
+const reaper: StockItem = { name: 'Grim Reaper', effect: 'REAP', suit: 'spades', index: 0, value: 0, price: 0 }
+export const jokerCatalog = [...weaponStock, ...potionStock, reaper]
+
+export function stockShop(random = Math.random): StockItem[] {
+  function pair(stock: StockItem[]) {
+    const pool = [...stock]
+    return [0, 1].map(() => pool.splice(Math.floor(random() * pool.length), 1)[0])
   }
-  return [...pair(weapons, 'diamonds', 11), ...pair(potions, 'hearts', 5)]
+  return [...pair(weaponStock), ...pair(potionStock), reaper]
 }
 
 export function advanceRun(run: { actions: number, gold: number }, reward: number, finished: boolean) {

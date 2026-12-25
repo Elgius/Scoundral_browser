@@ -63,7 +63,7 @@ test('potions cost actions, cap health and reset after escaping', () => {
 test('shop stock, spending, bag weapons, immediate use and close', () => {
   let s = play(fixture(['clubs-2'], { actions: 9, gold: 60 }), 'FLEE')
   assert.equal(s.shopping, true)
-  assert.equal(new Set(s.offers.map(o => o.id)).size, 4)
+  assert.equal(new Set(s.offers.map(o => o.id)).size, 5)
   const [weapon, , potion] = s.offers
   const buy = { type: 'PURCHASE', cardId: weapon.id, mode: 'STORE' }
   assert.equal(resolve({ ...s, gold: 0 }, buy).error, 'INSUFFICIENT_GOLD')
@@ -123,4 +123,27 @@ test('practice accepts the original solution, then accepts a free choice of shop
     assert.equal(finished(state), true)
     assert.ok(teach(state, { type: 'ABANDON' }).error)
   }
+})
+
+test('Grim Reaper removes only a chosen room card without spending an action or scoring a kill', () => {
+  const shop = play(fixture(['clubs-2', 'spades-14', 'hearts-7', 'diamonds-2'], { actions: 9 }), 'PUNCH', 'clubs-2')
+  const reaper = shop.offers.find(o => o.name === 'Grim Reaper')
+  const move = { type: 'REAP', cardId: 'spades-14' }
+  const cmd = { ...move, version: 1, actionId: crypto.randomUUID() }
+  assert.deepEqual(parseCommand(cmd), cmd)
+  for (const mode of ['STORE', 'USE']) {
+    assert.equal(resolve(shop, { type: 'PURCHASE', cardId: reaper.id, mode }).error, 'INVALID_OFFER')
+  }
+  assert.equal(resolve({ ...shop, offers: [] }, move).error, 'INVALID_OFFER')
+  assert.equal(resolve(shop, { ...move, cardId: shop.deck[0].id }).error, 'INVALID_CARD')
+  const before = { ...shop, gold: 0, drank: true, weapon: 5, limit: 3 }
+  const result = resolve(before, move)
+  assert.deepEqual(result.events.map(e => e.type), ['CARD_REAPED', 'SHOP_CLOSED'])
+  assert.deepEqual(result.state, { ...before, room: before.room.slice(1), shopping: false, offers: [] })
+  assert.equal(resolve(result.state, move).error, 'SHOP_CLOSED')
+  const next = play(play(result.state, 'STORE', 'hearts-7'), 'EQUIP', 'diamonds-2')
+  assert.deepEqual(next.room, before.deck.slice(0, 4))
+  const last = resolve({ ...before, room: [card('hearts-7')], deck: [] }, { type: 'REAP', cardId: 'hearts-7' })
+  assert.equal(last.status, 'WON')
+  assert.equal(last.state.actions, before.actions)
 })

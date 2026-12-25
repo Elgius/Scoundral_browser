@@ -37,7 +37,7 @@ test.get('/', async c => {
       const { game, cookie, header } = await request('games', 201, '', {})
       check(header.includes('HttpOnly') && header.includes('Secure') && header.includes('SameSite=Lax'), 'cookie flags')
       check(game && game.state.hp === 20 && game.state.room.length === 4 && game.state.remainingCards === 40, 'opening')
-      check(game.upcoming.length === 18 && game.nextStock?.length === 4, 'bounded preview to shop')
+      check(game.upcoming.length === 18 && game.nextStock?.length === 5, 'bounded preview to shop')
       check(game.score === null && game.summary === null, 'active game has no result')
       check(!('deck' in game.state) && !('initialDeck' in game) && !('playerId' in game), 'private fields')
       const stored = await tx.game.findUniqueOrThrow({ where: { roomId: game.roomId } })
@@ -98,7 +98,7 @@ test.get('/', async c => {
       await request(step, 200, cookie, checkpoint(2, guided.slice(3, 6)))
       await request(step, 200, cookie, checkpoint(3, guided.slice(6, 9)))
       await request(step, 200, cookie, checkpoint(4, guided.slice(9)))
-      check((await request(tutorial, 200, cookie)).game?.state.offers.length === 4, 'shop restored')
+      check((await request(tutorial, 200, cookie)).game?.state.offers.length === 5, 'shop restored')
       const done = (await request(step, 200, cookie, checkpoint(5, [
         { type: 'CLOSE_SHOP' }, { type: 'EQUIP', cardId: 'diamonds-6' },
         { type: 'STRIKE', cardId: 'clubs-5' }, { type: 'STRIKE', cardId: 'spades-3' },
@@ -189,14 +189,14 @@ test.get('/', async c => {
           { type: 'PUNCH', cardId: 'clubs-2' }, { type: 'CLOSE_SHOP' },
         ]))
         const shop = await act(0, { type: 'PUNCH', cardId: 'clubs-2' })
-        check(shop.state.shopping && shop.state.offers.length === 4, 'shop opened')
+        check(shop.state.shopping && shop.state.offers.length === 5, 'shop opened')
         const offer = shop.state.offers[0]
         check(offer.name === setup.currentState.nextStock?.[0].name, 'previewed shop matches')
         const reload = (await request(url, 200, cookie)).game!
         check(reload.state.offers[0].id === offer.id, 'stable stock')
         const bought = await act(1, { type: 'PURCHASE', cardId: offer.id, mode: 'STORE' })
         check(bought.state.gold === 32 - offer.price && bought.state.actions === 10 &&
-          bought.state.bag[0].id === offer.id && bought.state.offers.length === 3, 'buy once')
+          bought.state.bag[0].id === offer.id && bought.state.offers.length === 4, 'buy once')
         await act(2, { type: 'CLOSE_SHOP' })
         const lastMove = { actionId: crypto.randomUUID(), version: 3, type: 'PUNCH', cardId: 'spades-2' }
         const result = (await request(url + '/actions', 200, cookie, lastMove)).game!

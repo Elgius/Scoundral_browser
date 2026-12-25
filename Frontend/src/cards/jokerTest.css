@@ -1,0 +1,51 @@
+.dungeon.joker-test {
+  gap: clamp(16px, 3svh, 32px);
+  padding: 20px 3vw 36px;
+  font-size: clamp(20px, 3.4svh, 34px);
+  text-align: center;
+}
+.joker-test nav, .test-stats {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.joker-test nav { width: min(100%, 1080px); }
+.joker-test a { color: inherit; margin-right: auto; }
+.joker-test nav button {
+  padding: .25em .6em;
+  background: #432b66;
+  box-shadow: inset 0 0 0 2px #967cb5, 0 4px var(--ink);
+  border-radius: 5px;
+}
+.joker-test h1 { margin: 0; font-size: 1.55em; }
+.test-stats {
+  background: #1a1233;
+  padding: .35em .65em;
+  border: 2px solid var(--gold);
+  box-shadow: 0 5px var(--ink);
+}
+.test-stats svg { vertical-align: middle; }
+.joker-test section { display: grid; gap: min(1.5vw, 18px); }
+.test-room { width: min(100%, 88svh, 800px); grid-template-columns: repeat(4, 1fr); }
+.test-jokers {
+  width: min(100%, 124svh, 1080px);
+  grid-template-columns: repeat(9, 1fr);
+  font-size: clamp(17px, 2.4vw, 24px);
+}
+.joker-test section span {
+  display: block;
+  aspect-ratio: .68;
+  margin-bottom: 10px;
+  border-radius: 6% / 4%;
+  box-shadow: 0 4px #8463aa, 0 8px #140d29;
+}
+.joker-test section button:is(:enabled:hover, [aria-pressed=true]) span {
+  outline: 3px solid var(--gold);
+  transform: translateY(-4px);
+}
+.joker-test [role=status] { color: var(--gold); }
+@media (max-width: 720px) {
+  .joker-test { font-size: 21px; }
+  .test-jokers { grid-template-columns: repeat(5, 1fr); row-gap: 16px; }
+  .test-stats { gap: .55em; }
+}

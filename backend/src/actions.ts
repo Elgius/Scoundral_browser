@@ -16,7 +16,7 @@ export function parseCommand(input: unknown): Command | null {
   if (type === 'PURCHASE' && size === 5 && (mode === 'STORE' || mode === 'USE')) {
     return { actionId, version, type, cardId, mode }
   }
-  if (size === 4 && (type === 'DRINK' || type === 'EQUIP' || type === 'STORE' || type === 'STRIKE' || type === 'PUNCH')) {
+  if (size === 4 && (type === 'REAP' || type === 'DRINK' || type === 'EQUIP' || type === 'STORE' || type === 'STRIKE' || type === 'PUNCH')) {
     return { actionId, version, type, cardId }
   }
   return null

@@ -1,8 +1,8 @@
 import { resumeTutorial } from './tutorialSave.ts'
 import type { stockShop } from './cards/economy.ts'
-import { resolve, type Move } from './cards/engine.ts'
+import { resolve, type Move, type Offer } from './cards/engine.ts'
 import { GameError, recover } from './recovery.ts'
-export { GameError, type Move }
+export { GameError, type Move, type Offer }
 
 export type Face = {
   id: string
@@ -10,7 +10,6 @@ export type Face = {
   monster: boolean
   value: number
 }
-export type Offer = Face & { name: string, index: number, price: number }
 export type RunSummary = {
   scoringVersion: number
   points: { monsters: number, victory: number, health: number, escapes: number }
@@ -90,7 +89,7 @@ export function runSession(initial: Game, onConflict: (error: unknown) => void =
   function play(move: Move): Game | Promise<Game | undefined> | undefined {
     if (current.status !== 'ACTIVE') return
     const { remainingCards, ...visible } = current.state
-    const spendsTurn = move.type !== 'CLOSE_SHOP' && !(move.type === 'PURCHASE' && move.mode === 'STORE')
+    const spendsTurn = move.type !== 'CLOSE_SHOP' && move.type !== 'REAP' && !(move.type === 'PURCHASE' && move.mode === 'STORE')
     if (saving && (move.type === 'FLEE' || (spendsTurn && visible.turn === 2))) {
       return saving.then(() => play(move))
     }
