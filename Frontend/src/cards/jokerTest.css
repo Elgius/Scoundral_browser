@@ -11,7 +11,8 @@
 }
 .joker-test nav { width: min(100%, 1080px); }
 .joker-test a { color: inherit; margin-right: auto; }
-.joker-test nav button {
+.test-inventory { display: flex; gap: .6em; }
+.joker-test nav button, .joker-test .test-inventory button {
   padding: .25em .6em;
   background: #432b66;
   box-shadow: inset 0 0 0 2px #967cb5, 0 4px var(--ink);
@@ -26,10 +27,10 @@
 }
 .test-stats svg { vertical-align: middle; }
 .joker-test section { display: grid; gap: min(1.5vw, 18px); }
-.test-room { width: min(100%, 88svh, 800px); grid-template-columns: repeat(4, 1fr); }
+.test-room { width: min(100%, 66svh, 640px); grid-template-columns: repeat(4, 1fr); }
 .test-jokers {
   width: min(100%, 124svh, 1080px);
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   font-size: clamp(17px, 2.4vw, 24px);
 }
 .joker-test section span {
@@ -46,6 +47,30 @@
 .joker-test [role=status] { color: var(--gold); }
 @media (max-width: 720px) {
   .joker-test { font-size: 21px; }
-  .test-jokers { grid-template-columns: repeat(5, 1fr); row-gap: 16px; }
+  .test-jokers { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; }
   .test-stats { gap: .55em; }
+}
+.joker-test nav, .test-stats, .test-inventory { flex-wrap: wrap; justify-content: center; }
+.joker-test select { font: inherit; color: inherit; background: #281843; border: 2px solid #967cb5; padding: .15em; }
+.joker-test .test-stats button { color: var(--gold); }
+.joker-test button:disabled { opacity: .5; }
+.joker-test section button { align-self: start; }
+.joker-test section span { position: relative; }
+.joker-test section b {
+  position: absolute; inset: 0 0 auto; padding: .15em; background: #201135;
+  color: var(--gold); border: 2px solid; font-weight: normal;
+}
+.joker-test dialog:not(.deck-picker) {
+  font: inherit; color: inherit; background: #26153f; border: 3px solid var(--gold);
+  padding: 2vw; max-width: 96vw;
+}
+.joker-test dialog::backdrop { background: #0c0625de; }
+.joker-test dialog:not(.deck-picker) h2 { margin: 0 0 .5em; }
+.joker-test dialog section { width: min(88vw, 660px); font-size: min(4vw, 24px); }
+.joker-test dialog:not(.deck-picker) button { margin: 1em auto 0; padding-inline: 1em; }
+@media (min-width: 721px) { .test-items { grid-template-columns: repeat(8, 1fr); } }
+@media (max-width: 720px) {
+  .joker-test nav { gap: .45em; font-size: 18px; }
+  .joker-test .test-stats { font-size: 18px; }
+  .joker-test .test-inventory { font-size: 18px; }
 }

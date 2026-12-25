@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { stockShop } from '../../Frontend/src/cards/economy.ts'
 import { opening } from '../src/game.ts'
 import { parseCommand, resolve } from '../src/actions.ts'
 
@@ -126,14 +127,12 @@ test('practice accepts the original solution, then accepts a free choice of shop
 })
 
 test('Grim Reaper removes only a chosen room card without spending an action or scoring a kill', () => {
-  const shop = play(fixture(['clubs-2', 'spades-14', 'hearts-7', 'diamonds-2'], { actions: 9 }), 'PUNCH', 'clubs-2')
+  const shop = resolve(fixture(['clubs-2', 'spades-14', 'hearts-7', 'diamonds-2'], { actions: 9 }), { type: 'PUNCH', cardId: 'clubs-2' }, () => stockShop(() => 0)).state
   const reaper = shop.offers.find(o => o.name === 'Grim Reaper')
   const move = { type: 'REAP', cardId: 'spades-14' }
   const cmd = { ...move, version: 1, actionId: crypto.randomUUID() }
   assert.deepEqual(parseCommand(cmd), cmd)
-  for (const mode of ['STORE', 'USE']) {
-    assert.equal(resolve(shop, { type: 'PURCHASE', cardId: reaper.id, mode }).error, 'INVALID_OFFER')
-  }
+  assert.equal(resolve(shop, { type: 'PURCHASE', cardId: reaper.id, mode: 'USE' }).error, 'INVALID_OFFER')
   assert.equal(resolve({ ...shop, offers: [] }, move).error, 'INVALID_OFFER')
   assert.equal(resolve(shop, { ...move, cardId: shop.deck[0].id }).error, 'INVALID_CARD')
   const before = { ...shop, gold: 0, drank: true, weapon: 5, limit: 3 }
@@ -146,4 +145,31 @@ test('Grim Reaper removes only a chosen room card without spending an action or 
   const last = resolve({ ...before, room: [card('hearts-7')], deck: [] }, { type: 'REAP', cardId: 'hearts-7' })
   assert.equal(last.status, 'WON')
   assert.equal(last.state.actions, before.actions)
+})
+
+test('stored Reaper survives checkout and removes one room card for free even after drinking', () => {
+  const shop = resolve(fixture(['hearts-2', 'spades-14', 'clubs-5', 'diamonds-2'], { actions: 9 }), { type: 'DRINK', cardId: 'hearts-2' }, () => stockShop(() => 0)).state
+  const reaper = shop.offers.find(o => o.effect === 'REAP')
+  const stored = play(shop, 'PURCHASE', reaper.id, 'STORE')
+  assert.deepEqual(stored, { ...shop, bag: [reaper], offers: shop.offers.filter(o => o !== reaper) })
+  const move = { type: 'REAP', cardId: 'spades-14' }
+  assert.equal(resolve(stored, move).error, 'INVALID_OFFER')
+  const before = play(stored, 'CLOSE_SHOP')
+  assert.equal(resolve(before, { ...move, cardId: reaper.id }).error, 'INVALID_CARD')
+  const result = resolve(before, move)
+  assert.deepEqual(result.events.map(e => e.type), ['CARD_REAPED'])
+  assert.deepEqual(result.state, { ...before, bag: [], room: before.room.slice(1) })
+  assert.ok(resolve(result.state, { ...move, cardId: 'clubs-5' }).error)
+  const last = { ...before, room: before.room.slice(0, 1) }
+  assert.equal(resolve({ ...last, deck: [] }, move).status, 'WON')
+  assert.deepEqual(resolve(last, move).state.room, before.deck.slice(0, 4))
+})
+
+test('Joker commands carry only the effect and distinct target IDs', () => {
+  const cmd = { actionId: crypto.randomUUID(), version: 1, type: 'JOKER', effect: 'MIRROR_MAGE', targets: ['clubs-2', 'spades-2'] }
+  assert.deepEqual(parseCommand(cmd), cmd)
+  for (const bad of [{ effect: 'constructor' }, { targets: [] }, { targets: ['a', 'a'] }, { targets: ['a', 2] },
+    { effect: 'ORACLE' }, { price: 0 }, { replacement: 'diamonds-10' }, { random: .9 }]) {
+    assert.equal(parseCommand({ ...cmd, ...bad }), null)
+  }
 })

@@ -71,3 +71,35 @@ test('older mid-room saves retry from their available checkpoint', () => {
   assert.deepEqual(review.start.room, saved.room)
   assert.equal(publicGame({ status: 'LOST', currentState: saved }).review, undefined)
 })
+
+test('coaching recommends a stored Reaper and only promises victory on the last card', () => {
+  const shop = advance({ ...initial(), actions: 9 }, equip)
+  const cardId = shop.offers.find(card => card.effect === 'REAP').id
+  const stored = advance(shop, { type: 'PURCHASE', cardId, mode: 'STORE' })
+  const ready = advance(stored, { type: 'CLOSE_SHOP' })
+  const { review } = advance(ready, lethal)
+  assert.match(coaching(review), /Grim Reaper Joker in your bag.*7 of clubs.*kept all 5 HP/)
+  const last = { ...ready, room: ready.room.filter(card => card.id === lethal.cardId), deck: [] }
+  assert.match(coaching(advance(last, lethal).review), /won the run/)
+  assert.equal(resolve(last, { ...lethal, type: 'REAP' }).status, 'WON')
+})
+
+test('coaching suggests a different target for a Reaper spent earlier in the room', () => {
+  const shop = advance({ ...initial(), actions: 9 }, equip)
+  const reaper = shop.offers.find(card => card.effect === 'REAP')
+  const spent = advance({ ...initial(), bag: [reaper] }, { type: 'REAP', cardId: 'spades-8' })
+  assert.match(coaching(advance(spent, lethal).review), /started this room.*Grim Reaper Joker.*7 of clubs/)
+})
+
+test('coaching only suggests shop Reapers actually offered before the fatal move', () => {
+  const nearShop = { ...initial(), actions: 9 }
+  assert.doesNotMatch(coaching(advance(nearShop, lethal).review), /Reaper/)
+  const shop = advance(nearShop, equip)
+  const close = { type: 'CLOSE_SHOP' }
+  const { review } = advance(advance(shop, close), lethal)
+  assert.match(coaching(review), /Use now.*Grim Reaper Joker.*7 of clubs.*stored/)
+  const checkpoint = { ...shop, roomStart: undefined, roomStock: undefined }
+  assert.match(coaching(advance(advance(checkpoint, close), lethal).review), /Use now/)
+  checkpoint.offers = checkpoint.offers.filter(card => !card.effect)
+  assert.doesNotMatch(coaching(advance(advance(checkpoint, close), lethal).review), /Reaper/)
+})

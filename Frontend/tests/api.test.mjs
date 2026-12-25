@@ -15,12 +15,16 @@ test('guest game lifecycle uses the same origin and explicit replacement', async
   assert.deepEqual(await startGame(), game)
   assert.deepEqual(await loadGame('demo', new AbortController().signal), game)
   await startGame('demo')
+  await startGame(undefined, 'green')
+  await startGame('demo', 'green')
   assert.deepEqual(requests, [
     ['/api/games/active', 'GET', undefined],
     ['/api/session', 'POST', {}],
     ['/api/games', 'POST', {}],
     ['/api/games/demo', 'GET', undefined],
     ['/api/games', 'POST', { replaceRoomId: 'demo' }],
+    ['/api/games', 'POST', { playingDeck: 'green' }],
+    ['/api/games', 'POST', { replaceRoomId: 'demo', playingDeck: 'green' }],
   ])
 })
 

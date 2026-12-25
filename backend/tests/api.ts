@@ -1,4 +1,5 @@
 import { digest } from '../src/rateLimit'
+import { jokerCatalog } from '../../Frontend/src/cards/economy.ts'
 import { lessons } from '../../Frontend/tests/practicePath.ts'
 import { Hono } from 'hono'
 import { api, type ApiEnv } from '../src/api'
@@ -172,6 +173,31 @@ test.get('/', async c => {
       const accepted = await tx.gameEvent.findMany({ where: { gameId: batchGame.id, type: 'ACTION_ACCEPTED' } })
       check(accepted.length === 10 && new Set(accepted.map(e => e.actionId)).size === 10, 'one ledger ID per move')
       await request(batchUrl, 200, cookie, { ...end, actionId: crypto.randomUUID() })
+      // A paid duel should survive retries and only score the reduced survivor.
+      const duelSeed = opening()
+      const mage = jokerCatalog.find(item => item.effect === 'MIRROR_MAGE')!
+      const fighters = ['clubs-14', 'spades-12']
+      const duel = await tx.game.create({ data: {
+        ...duelSeed, playerId: stored.playerId, currentState: {
+          ...duelSeed.currentState, shopping: true, gold: 30, deck: [],
+          room: fighters.map(id => duelSeed.initialDeck.find(card => card.id === id)!),
+          offers: [{ ...mage, id: 'mage', monster: false }],
+        },
+      } })
+      const duelUrl = 'games/' + duel.roomId + '/actions'
+      const cast = { type: 'JOKER', effect: 'MIRROR_MAGE', targets: fighters }
+      const punch = { type: 'PUNCH', cardId: fighters[0] }
+      await request(duelUrl, 422, cookie, checkpoint(0, [cast, punch]))
+      const activation = checkpoint(0, [cast])
+      for (let i = 0; i < 2; i++) {
+        const after = (await request(duelUrl, 200, cookie, activation)).game!
+        check(after.version === 1 && after.state.gold === 30 - mage.price && after.state.actions === 0 &&
+          after.state.room.length === 1 && after.state.room[0].value === 2, 'single paid duel')
+      }
+      const finished = (await request(duelUrl, 200, cookie, checkpoint(1, [punch]))).game!
+      const totals = finished.summary
+      check(totals && typeof totals === 'object' && !Array.isArray(totals) && totals.goldSpent === mage.price &&
+        totals.goldEarned === 2 && totals.monstersDefeated === 1 && finished.score === 775, 'duel totals')
       // Seed a near-final room so the whole shop and end-of-run flow is deterministic.
       for (const hp of [4, 5]) {
         const setup = opening()

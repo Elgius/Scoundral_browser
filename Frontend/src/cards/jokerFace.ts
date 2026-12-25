@@ -1,7 +1,18 @@
+import timethief from '../../art/jokers/variants/time-thief.webp'
+import trickster from '../../art/jokers/variants/trickster.webp'
+import oracle from '../../art/jokers/variants/oracle.webp'
+import mirrormage from '../../art/jokers/variants/mirror-mage.webp'
+import blacksmith from '../../art/jokers/variants/blacksmith.webp'
+import impostor from '../../art/jokers/variants/impostor.webp'
 import reaper from '../../art/jokers/variants/reaper.webp'
 import weapons from '../../art/jokers/weapons-dark.webp'
 import potions from '../../art/jokers/potions-dark.webp'
 import type { Offer } from '../api'
+
+export const artwork = {
+  REAP: reaper, TIME_THIEF: timethief, TRICKSTER: trickster, ORACLE: oracle,
+  MIRROR_MAGE: mirrormage, BLACKSMITH: blacksmith, IMPOSTOR: impostor,
+}
 
 export function warmShop() {
   for (const src of [weapons, potions, reaper]) {
@@ -13,9 +24,9 @@ export function warmShop() {
 
 // The two painted sheets have slightly different row boundaries.
 export function jokerFace(item: Offer) {
-  if (item.effect === 'REAP') return {
+  if (item.effect) return {
     ...item, monster: false,
-    style: { backgroundImage: `url(${reaper})`, backgroundSize: '100% 100%', backgroundPosition: 'center' },
+    style: { backgroundImage: `url(${artwork[item.effect]})`, backgroundSize: '100% 100%', backgroundPosition: 'center' },
   }
   const weapon = item.suit === 'diamonds'
   const rows = weapon ? [18, 726, 1508] : [18, 764, 1512]

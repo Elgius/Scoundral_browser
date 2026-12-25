@@ -27,3 +27,48 @@ export const cards = (Object.keys(names) as (keyof typeof names)[]).flatMap(suit
       backgroundPosition:x*100/((monster?1402:1024)-w)+'% '+y*100/((monster?1122:1536)-h)+'%',
     }}
   }))
+
+const forest = import.meta.glob<string>('../../art/green/*.webp', { eager: true, import: 'default' })
+const greenNames = {
+  clubs: 'Dew Slime|Moss Rat|Leaf Bat|Jade Spider|Briar Goblin|Fern Wolf|Bog Orc|Rune Golem|Marsh Troll|Thorn Minotaur|Serpent Priestess|Reed Hydra|Emerald Dragon',
+  spades: 'Fen Wisp|Moss Skeleton|Spore Zombie|Bog Ghoul|Thorn Scarecrow|Mint Ghost|Carrion Fly|Forest Banshee|Vine Vampire|Fen Knight|Lichen Queen|Briar King|Verdant Reaper',
+  diamonds: 'Nettle Dagger|Seed Sling|Sapling Hatchet|Willow Bow|Moss Hammer|Briar Greatsword|Viper Axe|Elder Bow|Heartwood Blade',
+  hearts: 'Rose Vial|Berry Tonic|Briar Flask|Ruby Elixir',
+}
+
+function forestFace(card: typeof cards[number], antidote = false) {
+  const index = card.value - 2
+  const offset = { clubs: 0, spades: 13, diamonds: 26, hearts: 35 }[card.suit]
+  const variant = card.suit === 'hearts' ? antidote ? 4 : Math.floor(index * 4 / 9) : index
+  const sprite = offset + variant
+  const sheet = forest['../../art/green/' + Math.floor(sprite / 10) + '.webp']
+  return {
+    ...card, green: true,
+    name: antidote ? 'Antidote' : greenNames[card.suit].split('|')[variant],
+    style: {
+      backgroundImage: 'url(' + sheet + ')',
+      backgroundSize: '500% 200%',
+      backgroundPosition: (sprite % 5) * 25 + '% ' + (sprite % 10 < 5 ? 0 : 100) + '%',
+    },
+  }
+}
+
+// Keep stable objects for selection, including alternate art for the same heart rank.
+export const greenCards = cards.map(card => forestFace(card))
+export const antidotes = cards.filter(card => card.suit === 'hearts').map(card => forestFace(card, true))
+
+// A weakened monster retains its portrait. Generated items have unique IDs
+// but share the artwork of the ordinary item with the same suit and rank.
+export function roomFace(card: import('../api').Face) {
+  return lookupFace(card, cards)
+}
+
+export function greenRoomFace(card: import('../api').Face) {
+  return lookupFace(card, card.potionType === 'antidote' ? antidotes : greenCards)
+}
+
+function lookupFace<T extends typeof cards[number]>(card: import('../api').Face, catalog: T[]) {
+  const original = catalog.find(c => c.id === card.id) ??
+    catalog.find(c => c.suit === card.suit && c.value === card.value)!
+  return { ...original, ...card, rankOverride: card.value !== original.value ? card.value : undefined }
+}

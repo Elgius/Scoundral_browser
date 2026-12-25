@@ -61,3 +61,52 @@
   margin:auto;min-width:6em;background:var(--gold);color:var(--ink);
   text-shadow:none;box-shadow:inset 0 -4px #e69a41,0 4px var(--ink);
 }
+
+@media (max-height:760px) {
+  .menu>img {width:min(32vw,19svh)}
+  .dungeon.menu {gap:14px}
+}
+
+.dungeon dialog.deck-picker {
+  width: min(94vw, 760px);
+  max-width: none;
+  max-height: 94svh;
+  padding: clamp(12px, 3vw, 30px);
+  border-radius: 10px;
+  box-shadow: 0 0 0 5px #100921, 0 10px #100921;
+  background: #24163e;
+  text-align: center;
+  font-size: clamp(19px, 3.8vw, 27px);
+}
+.deck-picker h2 {margin:0 0 .6em;color:var(--gold);font-size:1.55em;font-weight:400}
+.deck-picker [role=group] {display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(7px,2vw,18px)}
+.dungeon .deck-picker [data-deck] {
+  display:flex;align-items:center;flex-direction:column;justify-content:flex-start;
+  padding: .65em 0;min-width:0;background:#342354;
+  box-shadow:inset 0 0 0 2px #735696,0 4px #11091e;
+}
+.deck-picker [data-deck] strong {font-weight:400;line-height:1.15}
+.deck-picker [data-deck] small {color:#d7c6ec;font-size:.77em;margin-top:.2em}
+.dungeon .deck-picker [aria-pressed=true] {
+  background:#54347b;color:var(--gold);box-shadow:inset 0 0 0 3px var(--gold),0 4px #11091e;
+}
+.dungeon .deck-picker [data-deck=green][aria-pressed=true] {background:#154c39;color:#cfff98;box-shadow:inset 0 0 0 3px #a7ed72,0 4px #11091e}
+.deck-image {display:grid;place-items:center;width:100%;margin:.45em 0 .8em;transition:transform .18s}
+.deck-image>span {
+  grid-area:1/1;width:54%;aspect-ratio:.68;display:block;border-radius:6%/4%;
+  box-shadow:0 0 0 2px #140c21,0 4px 6px #10092199;transform-origin:50% 90%;
+}
+.deck-image>span:first-child {transform:translateX(-12%) rotate(-13deg)}
+.deck-image>span:nth-child(2) {transform:translateX(12%) rotate(13deg)}
+.deck-image .forest-card {display:grid;grid-template-rows:1fr auto 1fr;align-items:center;container-type:inline-size;background:#fff2d6;color:#103e28;text-shadow:none;border:2px solid #24572a}
+.deck-picker button:enabled:is(:hover,:focus-visible) .deck-image {transform:translateY(-5px)}
+.dungeon .deck-picker [data-deck=darkness] {background:#302642;color:#c4b5da;opacity:1}
+[data-deck=darkness] .deck-image {filter:brightness(0) drop-shadow(0 2px 0 #806997)}
+.deck-picker p {font-size:.9em;color:#ffd4b4;margin:1em 0 0}
+.deck-picker .dialog-choice {margin-top:1em;justify-content:center;gap:.7em}
+.dungeon .deck-picker .dialog-choice button {padding:.35em 1em;min-height:42px}
+.dungeon .deck-picker .dialog-choice button:last-child {background:var(--gold);color:var(--ink);text-shadow:none;box-shadow:inset 0 -4px #d78524,0 4px #100921}
+@media (max-width:520px) {
+  .deck-picker [data-deck] strong {font-size:clamp(15px,4.7vw,22px)}
+  .deck-picker [data-deck] small {font-size:clamp(13px,3.5vw,17px)}
+}

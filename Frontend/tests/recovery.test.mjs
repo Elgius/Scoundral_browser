@@ -241,3 +241,32 @@ test('bounded previews match full server deals through the 10, 15 and 20 action 
   assert.deepEqual(batches.map(batch => batch.moves.length), [10, 16, 21])
   assert.deepEqual(batches.map(batch => batch.version), [0, 1, 2])
 })
+
+test('a randomized Joker waits for the server and replaces the local draw preview', async t => {
+  storage(t)
+  const initial = opening()
+  const trickster = stockShop(() => .31).at(-1)
+  initial.state.shopping = true
+  initial.state.offers = [{ ...stockShop()[0], id: 'weapon', monster: false }, { ...trickster, id: 'swap', monster: false }]
+  initial.state.gold = 30
+  const run = runSession(initial)
+  const commands = [
+    { type: 'PURCHASE', mode: 'STORE', cardId: 'swap' },
+    { type: 'CLOSE_SHOP' },
+    { type: 'JOKER', effect: 'TRICKSTER', targets: [initial.state.room[0].id] },
+  ]
+  const response = Promise.withResolvers()
+  const fetch = t.mock.method(globalThis, 'fetch', () => response.promise)
+  run.play(commands[0])
+  run.play(commands[1])
+  const pending = run.play(commands[2])
+  assert.ok(pending instanceof Promise)
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body).moves, commands)
+  const { remainingCards, ...visible } = initial.state
+  const { deck, ...state } = commands.reduce((s, m) => resolve(s, m, undefined, () => .99).state,
+    { ...visible, deck: initial.upcoming })
+  const saved = { ...initial, state: { ...state, remainingCards }, upcoming: deck, version: initial.version + 1 }
+  response.resolve(Response.json({ game: saved }))
+  assert.deepEqual(await pending, saved)
+  assert.equal(run.dirty(), false)
+})

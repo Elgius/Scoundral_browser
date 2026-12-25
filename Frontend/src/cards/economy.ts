@@ -14,9 +14,20 @@ export function shopProgress(actions: number) {
 const weapons = ['Jester’s Dagger', 'Harlequin Hammer', 'Fool’s Greataxe', 'Joker’s Excalibur']
 const potions = ['Jester’s Brew', 'Harlequin Tonic', 'Fool’s Elixir', 'Joker’s Heart']
 
+export const abilities = {
+  REAP: ['Grim Reaper', 'Remove one room card.', 1],
+  TIME_THIEF: ['Time Thief', 'Gain a fourth action this room.', 0],
+  TRICKSTER: ['The Trickster', 'Swap one room card with a random deck card.', 1],
+  ORACLE: ['The Oracle', 'See the next four cards in draw order.', 0],
+  MIRROR_MAGE: ['Mirror Mage', 'Subtract the weaker monster’s rank from the stronger one. Ties destroy both.', 2],
+  BLACKSMITH: ['The Blacksmith', 'Remove the strike limit from a worn weapon.', 0],
+  IMPOSTOR: ['The Impostor', 'Turn a monster into a random weapon or potion.', 1],
+} as const
+export type Effect = keyof typeof abilities
+
 export type StockItem = {
   name: string, suit: 'hearts' | 'diamonds' | 'spades', index: number,
-  value: number, price: number, effect?: 'REAP',
+  value: number, price: number, effect?: Effect,
 }
 
 function items(names: string[], suit: 'diamonds' | 'hearts', base: number): StockItem[] {
@@ -28,15 +39,20 @@ function items(names: string[], suit: 'diamonds' | 'hearts', base: number): Stoc
 
 const weaponStock = items(weapons, 'diamonds', 11)
 const potionStock = items(potions, 'hearts', 5)
-const reaper: StockItem = { name: 'Grim Reaper', effect: 'REAP', suit: 'spades', index: 0, value: 0, price: 0 }
-export const jokerCatalog = [...weaponStock, ...potionStock, reaper]
+export const prices: Record<Effect, number> = {
+  REAP: 0, TIME_THIEF: 6, TRICKSTER: 8, ORACLE: 4, MIRROR_MAGE: 14, BLACKSMITH: 10, IMPOSTOR: 16,
+}
+const specials = (Object.keys(abilities) as Effect[]).map((effect, index): StockItem => ({
+  name: abilities[effect][0], effect, suit: 'spades', index, value: 0, price: prices[effect],
+}))
+export const jokerCatalog = [...weaponStock, ...potionStock, ...specials]
 
 export function stockShop(random = Math.random): StockItem[] {
   function pair(stock: StockItem[]) {
     const pool = [...stock]
     return [0, 1].map(() => pool.splice(Math.floor(random() * pool.length), 1)[0])
   }
-  return [...pair(weaponStock), ...pair(potionStock), reaper]
+  return [...pair(weaponStock), ...pair(potionStock), specials[Math.floor(random() * specials.length)]]
 }
 
 export function advanceRun(run: { actions: number, gold: number }, reward: number, finished: boolean) {

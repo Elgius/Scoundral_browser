@@ -109,6 +109,12 @@ export async function feedback(root: HTMLElement, signal: AbortSignal, action: A
       const dot = get('.actions').children[before.turn]
       if (dot) play(dot, [{}, { background: '#ffcd60', boxShadow: '0 0 10px orange' }], 110)
     }
+    if (before.poison && next.actions !== before.actions && card?.potionType !== 'antidote' && (next.hp || next.poisonDeath)) {
+      const point = center(health)
+      const from = { x: point.x, y: point.y + 68 }
+      fly(sprite(from, 'loss', '☠ −' + before.poison), from, point, 180, 240)
+      pulse(health, 330, '#91ed58')
+    }
     if (before.hp !== next.hp) {
       play(get('.meter div'), [{width:before.hp * 5 + '%'}, {width:next.hp * 5 + '%'}],
         150, action === 'Strike' ? 420 : 310)
@@ -164,7 +170,8 @@ export async function feedback(root: HTMLElement, signal: AbortSignal, action: A
           const from = { x: start.x + 35 * Math.cos(i * 2.4), y: start.y + 35 * Math.sin(i * 2.4) }
           fly(sprite(from, 'mote'), from, end, 15 * i, 290)
         }
-        fly(sprite(start, 'gain', next.hp > before.hp ? '+' + (next.hp - before.hp) + ' HP' : 'Full HP'), start, end, 50, 360)
+        fly(sprite(start, 'gain', card?.potionType === 'antidote' ? 'Cured' :
+          before.poison ? next.hp + ' HP left' : next.hp > before.hp ? '+' + (next.hp - before.hp) + ' HP' : 'Full HP'), start, end, 50, 360)
       } else {
         const moving = source ?? sprite(start, 'item')
         if (!source) {
@@ -263,4 +270,31 @@ export async function revealShop(root: HTMLElement, signal: AbortSignal) {
     ], 780, 50)
     await arrival.done()
   } finally { arrival.clear() }
+}
+
+export async function jokerFeedback(root: HTMLElement, signal: AbortSignal,
+  effect: import('./economy').Effect, targets: string[]) {
+  const fx = sequence(root, signal)
+  try {
+    const cards = hand(root).filter(el => targets.includes(el.dataset.card!))
+    if (cards.length === 2) {
+      const [a, b] = cards.map(center)
+      const middle = { x: (a.x + b.x) / 2, y: a.y }
+      for (const card of cards) fx.play(card, [
+        { transform: 'none' },
+        { transform: offset(center(card), middle) + ' scale(.85)', filter: 'brightness(2)', offset: .65 },
+        { transform: 'none', opacity: .25 },
+      ], 460)
+    } else if (cards.length) {
+      fx.play(cards[0], [{ transform: 'none' },
+        { transform: effect === 'REAP' ? 'scale(.1)' : 'rotateY(90deg)', opacity: 0, filter: 'brightness(2)' }], 300)
+    } else {
+      const selector = effect === 'TIME_THIEF' ? '.actions' : effect === 'BLACKSMITH' ? '.weapon' : '.deck'
+      const stat = root.querySelector('.hud ' + selector)
+      if (stat) fx.pulse(stat, 0)
+    }
+    await fx.done()
+  } finally {
+    fx.clear()
+  }
 }

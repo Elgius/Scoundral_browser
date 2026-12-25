@@ -1,29 +1,53 @@
 import { fight, flee } from './combat.ts'
-import { advanceRun, stockShop, type StockItem } from './economy.ts'
+import { applyJoker } from './applyJoker.ts'
+import { advanceRun, type Effect, stockShop, type StockItem } from './economy.ts'
 
 export const suits = ['hearts', 'diamonds', 'clubs', 'spades'] as const
 
-export type Card = { id: string, suit: typeof suits[number], value: number, monster: boolean }
+export type PlayingDeck = 'original' | 'green'
+export type Card = {
+  poison?: 1 | 2 | 3
+  potionType?: 'health' | 'antidote'
+  id: string, suit: typeof suits[number], value: number, monster: boolean, effect?: StockItem['effect'] }
 export type Offer = Card & StockItem
-export type GameState = {
-  room: Card[], deck: Card[], bag: Card[], round: number, turn: number,
+export type PoisonState = {
+  poison?: 0 | 1 | 2 | 3
+  drankAntidote?: boolean
+  poisonDeath?: boolean
+}
+
+export type GameState = PoisonState & {
+  room: Card[], deck: Card[], bag: Card[], round: number, turn: number, extraAction?: boolean, reveal?: Card[],
   hp: number, weapon: number, limit: number | null, drank: boolean, escapes: number,
   gold: number, actions: number, shopping: boolean, offers?: Offer[],
 }
 
 export type Board = Omit<GameState, 'deck' | 'offers'> & { remainingCards: number, offers: Offer[] }
 
+export function actionLimit(state: Pick<GameState, 'extraAction'>) {
+  return state.extraAction ? 4 : 3
+}
+
+export type JokerMove = { type: 'JOKER', effect: Effect, targets: string[] }
 export type Move =
-  | { type: 'STRIKE' | 'PUNCH' | 'DRINK' | 'STORE' | 'EQUIP' | 'REAP', cardId: string }
+  | JokerMove
+  | { type: 'REAP', cardId: string }
+  | { type: 'STRIKE' | 'PUNCH' | 'DRINK' | 'STORE' | 'EQUIP', cardId: string }
   | { type: 'PURCHASE', cardId: string, mode: 'STORE' | 'USE' }
   | { type: 'FLEE' | 'CLOSE_SHOP' | 'ABANDON' }
 
-type Payload = Record<string, string | number | boolean | null | Card | Card[]>
+export type Payload = Record<string, string | number | boolean | null | Card | Card[]>
 type Event = { type: string, roomNumber: number, payload: Payload }
 type Outcome = { state: GameState, events: Event[], status: 'ACTIVE' | 'LOST' | 'WON' | 'ABANDONED' }
 
-export function resolve(state: GameState, move: Move, shop = stockShop): Outcome | { error: string } {
+// A cure takes effect before the end of this action. New venom starts next action.
+export function afterPoison(hp: number, poison = 0) {
+  return Math.max(0, hp - poison)
+}
+
+export function resolve(state: GameState, move: Move, shop = stockShop, random = Math.random): Outcome | { error: string } {
   const s = { ...state, offers: state.offers ?? [] }
+  delete s.reveal
   const events: Event[] = []
   function emit(type: string, payload: Payload = {}) {
     events.push({ type, roomNumber: s.round, payload })
@@ -33,7 +57,8 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
     emit('GAME_ABANDONED')
     return { state: s, events, status: 'ABANDONED' }
   }
-  if (s.shopping !== (move.type === 'PURCHASE' || move.type === 'REAP' || move.type === 'CLOSE_SHOP')) {
+  const special = move.type === 'REAP' || move.type === 'JOKER'
+  if (!special && s.shopping !== (move.type === 'PURCHASE' || move.type === 'CLOSE_SHOP')) {
     return { error: s.shopping ? 'SHOP_OPEN' : 'SHOP_CLOSED' }
   }
   function closeShop() {
@@ -47,14 +72,23 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
   }
 
   let reward = 0
-  if (move.type === 'REAP') {
-    const offer = s.offers.find(item => item.effect === 'REAP')
-    if (!offer) return { error: 'INVALID_OFFER' }
-    const card = s.room.find(item => item.id === move.cardId)
-    if (!card) return { error: 'INVALID_CARD' }
-    s.room = s.room.filter(item => item !== card)
-    emit('CARD_REAPED', { offer, card })
-    closeShop()
+  let exposure: Card['poison']
+  if (special) {
+    const effect = move.type === 'REAP' ? 'REAP' : move.effect
+    const targets = move.type === 'REAP' ? [move.cardId] : move.targets
+    const sale = s.shopping ? s.offers.find(item => item.effect === effect) : undefined
+    const offer = s.shopping ? sale : s.bag.find(item => item.effect === effect)
+    if (!offer) return { error: s.shopping ? 'INVALID_OFFER' : 'SHOP_CLOSED' }
+    const price = sale?.price ?? 0
+    if (s.gold < price) return { error: 'INSUFFICIENT_GOLD' }
+    const error = applyJoker(s, effect, targets, offer, emit, random)
+    if (error) return { error }
+    if (price) {
+      s.gold -= price
+      emit('ITEM_PURCHASED', { offer, mode: 'USE', gold: s.gold })
+    }
+    if (s.shopping) closeShop()
+    else s.bag = s.bag.toSpliced(s.bag.indexOf(offer), 1)
   } else if (move.type === 'FLEE') {
     const next = flee(s)
     if (!next) return { error: 'CANNOT_FLEE' }
@@ -65,7 +99,7 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
     let use: 'STRIKE' | 'PUNCH' | 'EQUIP' | 'DRINK' | 'STORE'
     if (move.type === 'PURCHASE') {
       const offer = s.offers.find(item => item.id === move.cardId)
-      if (!offer || offer.effect === 'REAP') return { error: 'INVALID_OFFER' }
+      if (!offer || (offer.effect && move.mode !== 'STORE')) return { error: 'INVALID_OFFER' }
       if (s.gold < offer.price) return { error: 'INSUFFICIENT_GOLD' }
       s.gold -= offer.price
       s.offers = s.offers.filter(item => item.id !== offer.id)
@@ -96,6 +130,7 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
         if (!result) return { error: 'CANNOT_STRIKE' }
         s.hp = Math.max(0, result.hp)
         if (use === 'STRIKE') s.limit = result.limit
+        if (s.hp < state.hp) exposure = card.poison
         if (s.hp > 0) reward = card.value
         emit('MONSTER_ATTACKED', { card, use, damage: state.hp - s.hp, hp: s.hp, limit: s.limit, reward })
         break
@@ -108,6 +143,14 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
         break
       case 'DRINK':
         if (card.suit !== 'hearts') return { error: 'NOT_POTION' }
+        if (card.potionType === 'antidote') {
+          if (s.drankAntidote) return { error: 'ALREADY_CURED' }
+          if (!s.poison) return { error: 'NOT_POISONED' }
+          emit('POISON_CURED', { card, poison: s.poison, hp: s.hp })
+          s.poison = 0
+          s.drankAntidote = true
+          break
+        }
         if (s.drank) return { error: 'ALREADY_DRANK' }
         s.hp = Math.min(20, s.hp + card.value)
         s.drank = true
@@ -120,24 +163,38 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
     }
   }
 
-  if (move.type !== 'REAP') s.turn++
+  if (!special) {
+    s.turn++
+    if (s.poison && s.hp > 0) {
+      const before = s.hp
+      s.hp = afterPoison(before, s.poison)
+      emit('POISON_DAMAGE', { damage: before - s.hp, hp: s.hp })
+      if (!s.hp) s.poisonDeath = true
+    }
+    if (s.hp && exposure && exposure > (s.poison ?? 0)) {
+      s.poison = exposure
+      emit('POISON_APPLIED', { poison: exposure })
+    }
+  }
   const lost = s.hp === 0
   const won = !lost && !s.room.length && !s.deck.length
-  if (move.type !== 'REAP') Object.assign(s, advanceRun(s, reward, lost || won))
+  if (!special) Object.assign(s, advanceRun(s, reward, lost || won))
   if (lost || won) {
     emit(lost ? 'GAME_LOST' : 'GAME_WON', { hp: s.hp, gold: s.gold, actions: s.actions })
     return { state: s, events, status: lost ? 'LOST' : 'WON' }
   }
-  if (move.type === 'FLEE' || s.turn === 3) {
+  if (move.type === 'FLEE' || s.turn >= actionLimit(s) || !s.room.length) {
     if (move.type !== 'FLEE') {
       emit('ROOM_COMPLETED', { carried: s.room })
       const count = 4 - s.room.length
       s.room = [...s.room, ...s.deck.slice(0, count)]
       s.deck = s.deck.slice(count)
     }
+    delete s.extraAction
     s.turn = 0
     s.round++
     s.drank = false
+    if (s.drankAntidote) s.drankAntidote = false
     emit('ROOM_DEALT', { cards: s.room })
   }
   if (s.shopping) {
@@ -152,7 +209,11 @@ export function resolve(state: GameState, move: Move, shop = stockShop): Outcome
 
 // Ordinary room and inventory choices, excluding escapes and shop purchases.
 export function* roomMoves(state: GameState): Generator<Move> {
+  if (state.bag.some(card => card.effect === 'REAP')) {
+    for (const card of state.room) yield { type: 'REAP', cardId: card.id }
+  }
   for (const card of [...state.room, ...state.bag]) {
+    if (card.effect) continue
     const moves: ('STRIKE' | 'PUNCH' | 'EQUIP' | 'STORE' | 'DRINK')[] = card.monster ? ['STRIKE', 'PUNCH']
       : card.suit === 'diamonds' ? ['EQUIP']
       : state.room.includes(card) ? ['STORE', 'DRINK'] : ['DRINK']

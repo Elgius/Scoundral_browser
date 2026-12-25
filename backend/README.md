@@ -64,8 +64,11 @@ deadline is independent of session renewal.
 | GET /api/games/active | Return the guest's live game or `{"game":null}`. |
 | GET /api/games/:roomId | Return the owner's game, including closed runs. Missing or foreign rooms return 404. |
 
-Send an empty body or `{"playingDeck":"original"}` to start. To deliberately
-abandon the live run and start another, send `{"replaceRoomId":"<current ID>"}`.
+Send an empty body or `{"playingDeck":"original"}` for the original deck.
+Send `{"playingDeck":"green"}` for the Green Series. Poison ticks after turn-consuming actions,
+including escapes, starting on the action after injury. The strongest dose
+persists until cured. Health and antidote use each reset on entering a room.
+To deliberately abandon the live run and start another, send `{"replaceRoomId":"<current ID>"}`.
 A stale ID returns 409 and a missing session returns 401. Establish the guest
 session before enabling concurrent requests from a new browser.
 
@@ -85,7 +88,7 @@ integration tests. They roll back all database fixtures.
 Send JSON to `POST /api/games/:roomId/actions` using the guest cookie. Generate
 a fresh UUID per checkpoint and use the latest confirmed game version. Send
 one to forty ordered moves. The server validates all moves before writing any
-events and advances the version once per checkpoint. A batch may span rooms. A shop opening or
+events and advances the version once per checkpoint. A batch may span rooms. A shop opening, JOKER activation or
 game-ending move must come last. Each move retains its own ledger ID.
 
 ```json
@@ -102,15 +105,18 @@ The legacy single-move format also works.
 | --- | --- | --- |
 | STRIKE, PUNCH | cardId | Fight a visible monster with a weapon or bare hands |
 | EQUIP | cardId | Equip a diamond from the room or bag |
-| DRINK | cardId | Use a heart from the room or bag once per room |
+| DRINK | cardId | Drink one health potion per room and, in Green Series, one antidote while poisoned. Room, bag and shop share these limits. |
 | STORE | cardId | Move a visible heart into the bag |
 | FLEE | none | Spend an escape and deal a new room |
-| REAP | cardId | Use Grim Reaper to remove one room card for free and close the shop |
+| JOKER | effect, targets | Activate a shop or bag special for zero actions. Send only room card IDs. The server validates and resolves the effect. |
+| REAP | cardId | Remove one room card for free. Uses the shop Reaper and closes the shop, or consumes one stored Reaper outside the shop. |
 | PURCHASE | cardId, mode | Use an ID from state.offers. STORE keeps the item in the bag. USE immediately equips or drinks it and closes the shop |
 | CLOSE_SHOP | none | Leave the shop |
 | ABANDON | none | End the run at any point |
 
-Only PURCHASE, REAP, CLOSE_SHOP and ABANDON are available during a shop visit.
+JOKER takes an empty targets array for TIME_THIEF, BLACKSMITH and ORACLE, one card for TRICKSTER or REAP, one monster for IMPOSTOR and two distinct monsters for MIRROR_MAGE. The active shop charges the listed price and closes on success. Outside the shop the move consumes one matching stored item. Oracle returns up to four cards in `state.reveal` until the next move. Time Thief sets `state.extraAction` until the room changes.
+
+Only PURCHASE, JOKER, REAP, CLOSE_SHOP and ABANDON are available during a shop visit.
 The server persists offers when the shop opens after 10 actions, then after waits of 15, 20 and so on. Storing
 a purchase and closing the shop cost no turns. The server computes all costs and damage. When the game ends, the finish_run_v1 trigger computes Game.score and
 Game.summary from the ledger and final state in the same transaction.
@@ -159,7 +165,7 @@ in seconds. Edge limits use a conservative full minute, and the creation
 cooldown reports its remaining seconds.
 
 Normal runs keep moves in memory between checkpoints. Opening a shop saves
-in the background. Finishing the run, returning to the menu or entering the
+in the background. Activating a JOKER, finishing the run, returning to the menu or entering the
 tutorial waits for confirmation. Refreshing restores the server checkpoint
 and discards unsaved moves. Network retries reuse the original checkpoint ID.
 The browser still honors the retry deadline in sessionStorage. Practice

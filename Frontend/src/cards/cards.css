@@ -223,3 +223,63 @@
     50% {opacity:1}
     to {background-position:0 0;opacity:0}
   }
+
+.hand .forest-card,.potion-cards .forest-card,.joker-test .test-room .forest-card {
+  display:grid;grid-template-rows:1fr auto 1fr;align-items:center;container-type:inline-size;
+  background:#fff2d6;color:#103e28;text-shadow:none;overflow:hidden;
+  border:2px solid #11281b;box-sizing:border-box;
+  box-shadow:inset 0 0 0 2px #649342,0 4px #326345,0 7px #11281b;
+}
+.forest-card>i {width:93%;aspect-ratio:1;justify-self:center}
+.forest-card em {justify-self:start;margin-left:7%;font:normal 29cqw/.85 'Jersey 10',monospace;letter-spacing:-.04em}
+.forest-card em:last-child {justify-self:end;margin:0 7% 0 0;rotate:180deg}
+.forest-card:is([data-suit=hearts],[data-suit=diamonds]) {color:#a11c32}
+
+.dungeon .joker-dialog { width:min(94vw,650px);text-align:center }
+.joker-dialog .potion-cards > :is(button,div) {
+  width:calc((100% - 36px)/4);font-size:clamp(16px,3.8vw,23px);height:auto;min-width:0;
+}
+.joker-dialog span {display:block;margin-bottom:8px}
+.joker-dialog [aria-pressed=true] {outline:3px solid var(--gold);translate:0 -5px}
+.joker-dialog .dialog-choice {margin-top:.8em;gap:.5em;font-size:clamp(18px,4vw,24px)}
+.joker-dialog .dialog-choice button:last-child {background:#356044}
+.joker-dialog .dialog-choice button:disabled {opacity:.5}
+.joker-dialog form button {margin:1em auto 0;padding-inline:1em}
+.dungeon span[data-rank] {position:relative}
+.dungeon span[data-rank]::before {
+  content:'Rank ' attr(data-rank);position:absolute;inset:0 0 auto;background:#211635;
+  color:var(--gold);font:normal clamp(16px,3vw,26px)/1.2 'Jersey 10',monospace;
+  text-align:center;border:2px solid;border-radius:5px;
+}
+.dungeon[data-animations=true] .joker-dialog .potion-cards div {animation:deal .32s backwards}
+
+.poison-status {
+  display:flex;align-items:center;gap:.75em;margin-top:max(17px,2.4svh);line-height:1.1;
+  font-size:clamp(16px,min(4.7vw,3svh),26px);color:#fff1cd;
+}
+.poison-status strong {color:#c8b4dc;font-weight:400}
+.poison-status strong[data-active=true],.venom-note {color:#bcff77}
+.poison-status span[data-used=true] {color:#c0a8d6}
+.venom-note {display:block;font-size:.86em}
+.forest-card {position:relative}
+.forest-card .venom {
+  position:absolute;right:5%;top:4%;padding:1cqw 3cqw 2cqw;
+  background:#163b24;color:#cafe78;border-radius:4cqw;
+  font:normal 18cqw/1 'Jersey 10',sans-serif;
+}
+
+.hand .forest-card::after {position:absolute;inset:0}
+.dungeon .poison-status + .encounter {padding:1.4svh 0 1svh}
+.poison-status + .encounter .room-title {margin-bottom:2.8svh}
+.poison-status + .encounter .hand {--height:min(31vw,35svh,480px)}
+.poison-status + .encounter footer {margin-top:3svh;min-height:4.8em}
+@media(max-aspect-ratio:4/5) {
+  .poison-status + .encounter .hand {--height:min(45vw,20svh);gap:2.2svh}
+  .poison-status + .encounter footer {font-size:min(5.5vw,2.8svh)}
+  .dungeon:has(.poison-status) .hud {font-size:min(4.65vw,2.8svh);margin-top:76px}
+  .poison-status + .encounter .hand button[aria-pressed=true] {transform:translateY(-.5svh) scale(1.03)}
+}
+@media(max-height:600px) and (orientation:landscape) {
+  .poison-status + .encounter .hand {--height:25svh}
+  .poison-status + .encounter footer {font-size:16px;margin-top:2svh}
+}

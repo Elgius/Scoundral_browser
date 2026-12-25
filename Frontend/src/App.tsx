@@ -4,7 +4,10 @@ import { WhatsNew } from './WhatsNew'
 import { Leaderboard } from './cards/Leaderboard'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { activeGame, GameError, loadGame, startGame, type Game } from './api'
+import type { PlayingDeck } from './cards/engine'
+import { DeckPicker } from './cards/DeckPicker'
 import Cards from './cards/Cards'
+import { JokerIntro } from './cards/JokerIntro'
 import { TutorialButton } from './cards/TutorialButton'
 import { Rules } from './cards/Rules'
 import { Mist } from './cards/Mist'
@@ -24,7 +27,9 @@ function GameApp() {
   const [sound, setSound] = useState(true)
   const roomId = location.pathname === '/tutorial' ? 'tutorial' : /^\/play\/room:([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)?.[1]
   const [game, setGame] = useState<Game>()
+  const [enteredRoom, setEnteredRoom] = useState<string>()
   const [existing, setExisting] = useState<Game>()
+  const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => location.search === '?session=lost'
     ? 'Your guest session is no longer available. Start a new game to play again.' : '')
@@ -61,26 +66,34 @@ function GameApp() {
     setGame(next)
   }
 
-  async function play(replaceRoomId?: string) {
-    if (busy) return
+  useEffect(() => {
+    if (roomId || location.pathname !== '/') return
+    let cancelled = false
+    activeGame().then(active => {
+      if (!cancelled && active) setExisting(active)
+    }).catch(() => {
+      // Starting without a replacement ID can only resume an existing run.
+    }).finally(() => { if (!cancelled) setChecking(false) })
+    return () => { cancelled = true }
+  }, [roomId])
+
+  async function play(deck: PlayingDeck) {
+    if (busy || checking) return
     setBusy(true)
     setError('')
     try {
-      const active = !replaceRoomId && await activeGame()
-      if (active) {
-        setExisting(active)
-        setBusy(false)
-        return
-      }
-      const next = await startGame(replaceRoomId)
+      const next = await startGame(existing?.roomId, deck)
       enter(next)
     } catch {
+      confirmNew.current?.close()
       setBusy(false)
-      setExisting(undefined)
       setError('Could not start your game. Please try again.')
     }
   }
 
+  if (game && !game.tutorial && game.status === 'ACTIVE' && enteredRoom !== game.roomId) {
+    return <JokerIntro onContinue={() => setEnteredRoom(game.roomId)} />
+  }
   if (game) return <Cards sound={sound} setSound={setSound} key={game.roomId} initial={game} enter={enter} />
   return <main data-animations={animations} className="dungeon menu">
     <Mist />
@@ -93,30 +106,17 @@ function GameApp() {
         ? <button onClick={() => location.reload()}>Retry</button>
         : <p role="status">Loading room…</p>}
       <a href="/">Main menu</a>
-    </> : existing ? <>
-      <p>Room {existing.state.round} · {existing.state.hp} HP · {existing.state.gold} Gold</p>
-      <button disabled={busy} onClick={() => enter(existing)}>Continue game</button>
-      <button disabled={busy} onClick={() => confirmNew.current?.showModal()}>{busy ? 'Starting…' : 'New game'}</button>
-      <dialog ref={confirmNew} aria-label="Start a new game">
-        <h2>End your current run?</h2>
-        <p>You won’t be able to resume this run after starting a new game.</p>
-        <div className="dialog-choice">
-          <button onClick={() => confirmNew.current?.close()}>Cancel</button>
-          <button onClick={() => {
-            confirmNew.current?.close()
-            void play(existing.roomId)
-          }}>Start new game</button>
-        </div>
-      </dialog>
     </> : <>
-      <button disabled={busy} onClick={() => play()}>{busy ? 'Opening…' : 'Play'}</button>
-    </>}
-    {!roomId && location.pathname === '/' &&
-      <>
-        <TutorialButton enter={enter} />
-        <button disabled={busy} onClick={() => help.current?.showModal()}>Help</button>
-        <WhatsNew />
+      {existing && <>
+        <p>{existing.playingDeck === 'green' ? 'Green Series' : 'Original'} · Room {existing.state.round} · {existing.state.hp} HP · {existing.state.gold} Gold</p>
+        <button disabled={busy} onClick={() => enter(existing)}>Continue game</button>
       </>}
+      <button disabled={busy} onClick={() => confirmNew.current?.showModal()}>New Game</button>
+      <DeckPicker dialog={confirmNew} replacing={!!existing} busy={busy || checking} onStart={play}/>
+      <TutorialButton enter={enter} />
+      <button disabled={busy} onClick={() => help.current?.showModal()}>Help</button>
+      <WhatsNew />
+    </>}
     <Rules enter={enter} dialog={help} back="Back to menu" />
   </main>
 }

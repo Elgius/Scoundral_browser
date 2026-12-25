@@ -1,6 +1,6 @@
 import type { Card as Face, Board } from './engine.ts'
 import { fight } from './combat.ts'
-import { resolve, roomMoves, type GameState } from './engine.ts'
+import { afterPoison, actionLimit, resolve, roomMoves, type GameState } from './engine.ts'
 import { shopProgress } from './economy.ts'
 
 
@@ -10,7 +10,7 @@ function canFinishRoom(state: GameState): boolean {
   for (const move of roomMoves(state)) {
     const result = resolve(state, move, () => [])
     if ('error' in result || result.status === 'LOST') continue
-    if (result.status === 'WON' || result.state.shopping || result.state.turn === 0 ||
+    if (result.status === 'WON' || result.state.shopping || result.state.round !== state.round ||
         canFinishRoom(result.state)) return true
   }
   return false
@@ -18,13 +18,22 @@ function canFinishRoom(state: GameState): boolean {
 
 export function guide(state: Board) {
   const { hp, room, bag, weapon, limit, drank, turn, actions, escapes, remainingCards } = state
+  if (state.poison && !state.drankAntidote && [...room, ...bag].some(c => c.potionType === 'antidote')) {
+    return { text: 'Drink an antidote to clear poison before it deals damage.' }
+  }
+  if (state.poison && hp <= state.poison) return { text: 'Poison is lethal this turn. Heal or cure it before taking another action.' }
   if (!state.shopping && escapes && remainingCards && !canFinishRoom({ ...state, deck: [] })) {
+    if (bag.some(c => c.effect === 'TRICKSTER' || c.effect === 'IMPOSTOR'
+      || (c.effect === 'BLACKSMITH' && limit !== null)
+      || (c.effect === 'MIRROR_MAGE' && room.filter(card => card.monster).length > 1))) {
+      return { text: 'Check your bag for a Joker before fleeing.' }
+    }
     return { flee: true, text: 'You can’t survive this room. Flee to keep playing.' }
   }
   if (!remainingCards && room.length === 1) return { text: 'Clear the last card to win.' }
-  if (turn === 2) return { text: 'Last action. Unplayed cards stay for the next room.' }
+  if (turn === actionLimit(state) - 1) return { text: 'Last action. Unplayed cards stay for the next room.' }
   if (shopProgress(actions).remaining === 1) return { text: 'The Joker Shop opens after your next action.' }
-  if (hp < 10 && !drank && bag.some(c => c.suit === 'hearts')) {
+  if (hp < 10 && !drank && bag.some(c => c.suit === 'hearts' && c.potionType !== 'antidote')) {
     return { text: 'Low health. Open your bag to drink a potion for 1 action.' }
   }
   if (!weapon && room.some(c => c.suit === 'diamonds')) {
@@ -36,7 +45,7 @@ export function guide(state: Board) {
   if (!weapon && room.some(c => c.monster)) {
     return { text: 'Unarmed? Select a monster to check the HP cost before fighting.' }
   }
-  if ((drank || hp === 20) && room.some(c => c.suit === 'hearts')) {
+  if ((drank || hp === 20) && room.some(c => c.suit === 'hearts' && c.potionType !== 'antidote')) {
     return { text: drank ? 'Already drank this room. Store a heart for later.' : 'At full health, store a heart for later.' }
   }
   return { text: weapon && room.some(c => c.monster)
@@ -47,7 +56,8 @@ export function guide(state: Board) {
 export function attackPreview(state: Board, rank: number, action: 'Strike' | 'Punch') {
   const result = fight({ ...state, limit: state.limit ?? Infinity }, rank, action)
   if (!result) return null
-  return { hp: Math.max(0, result.hp), damage: state.hp - result.hp,
+  const tick = result.hp > 0 ? state.poison ?? 0 : 0
+  return { hp: afterPoison(result.hp, tick), damage: state.hp - result.hp + tick,
     limit: result.limit, gold: result.hp > 0 ? rank : 0 }
 }
 
@@ -59,6 +69,6 @@ export function cardBadge(state: Board, card: Face, selected?: Face) {
   }
   if (selected?.monster && card.monster && state.weapon && selected.value <= (state.limit ?? Infinity)
     && card.value > selected.value && card.value <= (state.limit ?? Infinity)) return 'Locks on strike'
-  if (selected && state.turn === 2) return 'Stays'
+  if (selected && state.turn === actionLimit(state) - 1) return 'Stays'
   if (card.monster && state.limit !== null && card.value > state.limit) return 'No strike'
 }

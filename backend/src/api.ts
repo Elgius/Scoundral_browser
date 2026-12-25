@@ -39,7 +39,7 @@ api.post('/games', async c => {
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || Object.keys(input).some(key => !['playingDeck', 'replaceRoomId'].includes(key))
-    || (input.playingDeck !== undefined && input.playingDeck !== 'original')
+    || (input.playingDeck !== undefined && input.playingDeck !== 'original' && input.playingDeck !== 'green')
     || (input.replaceRoomId !== undefined && (typeof input.replaceRoomId !== 'string' || !input.replaceRoomId))) {
     return c.json({ error: 'INVALID_REQUEST' }, 400)
   }
@@ -76,7 +76,7 @@ api.post('/games', async c => {
       data: { status: 'ABANDONED', endedAt, lastActionAt: endedAt, version: { increment: 1 } },
     })
   }
-  const game = await db.game.create({ data: { playerId, ...opening() } })
+  const game = await db.game.create({ data: { playerId, ...opening(input.playingDeck) } })
   return c.json({ game: publicGame(game) }, 201)
 })
 
@@ -184,7 +184,7 @@ api.post('/games/:roomId/actions', async c => {
   const current = publicGame(game)
   if (current.status !== 'ACTIVE') return c.json({ error: 'GAME_CLOSED', game: current }, 409)
   if (command.version !== game.version) return c.json({ error: 'STALE_VERSION', game: current }, 409)
-  if (game.playingDeck !== 'original' || game.rulesVersion !== '1.0.0') {
+  if (!['original', 'green'].includes(game.playingDeck) || game.rulesVersion !== '1.0.0') {
     return c.json({ error: 'UNSUPPORTED_RULES' }, 409)
   }
 
@@ -196,7 +196,7 @@ api.post('/games/:roomId/actions', async c => {
     if ('error' in outcome) return c.json({ ...outcome, game: current }, 422)
     // Checkpoints can span rooms but must stop at a new shop or game over.
     const opened = !state.shopping && outcome.state.shopping
-    if (index < moves.length - 1 && (outcome.status !== 'ACTIVE' || opened)) {
+    if (index < moves.length - 1 && (outcome.status !== 'ACTIVE' || opened || move.type === 'JOKER')) {
       return c.json({ error: 'CHECKPOINT_REQUIRED', game: current }, 422)
     }
     const moveId = index === 0 ? actionId : crypto.randomUUID()

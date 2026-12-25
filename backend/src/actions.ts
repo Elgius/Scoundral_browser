@@ -1,3 +1,4 @@
+import { abilities, type Effect } from '../../Frontend/src/cards/economy.ts'
 import type { Move } from '../../Frontend/src/cards/engine'
 export { resolve } from '../../Frontend/src/cards/engine.ts'
 
@@ -5,12 +6,19 @@ type Command = Move & { actionId: string, version: number }
 
 export function parseCommand(input: unknown): Command | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
-  const { actionId, version, type, cardId, mode } = input as Record<string, unknown>
+  const { actionId, version, type, cardId, mode, effect, targets } = input as Record<string, unknown>
   if (typeof actionId !== 'string' || !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(actionId)
     || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null
   const size = Object.keys(input).length
   if (type === 'FLEE' || type === 'CLOSE_SHOP' || type === 'ABANDON') {
     return size === 3 ? { actionId, version, type } : null
+  }
+  if (type === 'JOKER') {
+    if (size !== 5 || typeof effect !== 'string' || !Object.hasOwn(abilities, effect)
+      || !Array.isArray(targets) || targets.length !== abilities[effect as Effect][2]
+      || !targets.every(id => typeof id === 'string' && id.length && id.length <= 80)
+      || new Set(targets).size !== targets.length) return null
+    return { actionId, version, type, effect: effect as Effect, targets }
   }
   if (typeof cardId !== 'string' || !cardId || cardId.length > 80) return null
   if (type === 'PURCHASE' && size === 5 && (mode === 'STORE' || mode === 'USE')) {

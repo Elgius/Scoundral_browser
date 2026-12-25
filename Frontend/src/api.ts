@@ -1,10 +1,12 @@
 import { resumeTutorial } from './tutorialSave.ts'
 import type { stockShop } from './cards/economy.ts'
-import { resolve, type Move, type Offer } from './cards/engine.ts'
+import { actionLimit, resolve, type PoisonState, type PlayingDeck, type Move, type Offer } from './cards/engine.ts'
 import { GameError, recover } from './recovery.ts'
 export { GameError, type Move, type Offer }
 
 export type Face = {
+  poison?: 1 | 2 | 3
+  potionType?: 'health' | 'antidote'
   id: string
   suit: 'hearts' | 'diamonds' | 'clubs' | 'spades'
   monster: boolean
@@ -23,6 +25,7 @@ export type RunSummary = {
   escapesUsed: number
 }
 export type Game = {
+  playingDeck?: PlayingDeck
   review?: import('./cards/review').Review
   upcoming?: Face[]
   nextStock?: ReturnType<typeof stockShop>
@@ -34,8 +37,8 @@ export type Game = {
   path: string
   status: 'ACTIVE' | 'WON' | 'LOST' | 'ABANDONED' | 'EXPIRED'
   version: number
-  state: {
-    hp: number, weapon: number, limit: number | null, round: number, turn: number,
+  state: PoisonState & {
+    extraAction?: boolean, reveal?: Face[], hp: number, weapon: number, limit: number | null, round: number, turn: number,
     room: Face[], bag: (Face | Offer)[], drank: boolean, escapes: number, remainingCards: number,
     actions: number, shopping: boolean, gold: number, offers: Offer[],
   }
@@ -89,8 +92,15 @@ export function runSession(initial: Game, onConflict: (error: unknown) => void =
   function play(move: Move): Game | Promise<Game | undefined> | undefined {
     if (current.status !== 'ACTIVE') return
     const { remainingCards, ...visible } = current.state
+    // Resolve specials against the authoritative deck. A checkpoint includes
+    // pending purchases and returns the new preview before another action.
+    if (move.type === 'JOKER') {
+      if (saving) return saving.then(() => play(move))
+      moves.push(move)
+      return flush()
+    }
     const spendsTurn = move.type !== 'CLOSE_SHOP' && move.type !== 'REAP' && !(move.type === 'PURCHASE' && move.mode === 'STORE')
-    if (saving && (move.type === 'FLEE' || (spendsTurn && visible.turn === 2))) {
+    if (saving && (move.type === 'FLEE' || visible.room.length === 1 || (spendsTurn && visible.turn >= actionLimit(visible) - 1))) {
       return saving.then(() => play(move))
     }
     // During a rolling deploy an older server may omit the preview.
@@ -127,10 +137,10 @@ export async function activeGame(): Promise<Game | null> {
   return request('/active')
 }
 
-export async function startGame(replaceRoomId?: string) {
+export async function startGame(replaceRoomId?: string, playingDeck?: PlayingDeck) {
   try {
     if (!replaceRoomId) await ensureGuest()
-    return await request('', { replaceRoomId })
+    return await request('', { replaceRoomId, playingDeck })
   } catch (error) {
     // A replacement can commit even if its first response was lost.
     if (error instanceof GameError && error.message === 'ACTIVE_GAME_CHANGED') {

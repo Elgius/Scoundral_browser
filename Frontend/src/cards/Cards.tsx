@@ -11,14 +11,16 @@ import { JokerArrival } from './JokerArrival'
 import { lighting } from './lighting'
 import './lighting.css'
 import { Shop } from './Shop'
-import { shopProgress } from "./economy"
+import { JokerDialog, OracleDialog } from './JokerDialog'
+import { actionLimit, afterPoison } from './engine'
+import { abilities, shopProgress, type Effect } from "./economy"
 import { GameError, startGame, runSession, type Face, type Game, type Move, type Offer } from "../api"
 import { jokerFace, warmShop } from "./jokerFace"
 import { Rules } from "./Rules"
 import { coaching, rehearse } from './review'
 import { flushSync } from 'react-dom'
 import { slots } from './positions'
-import { feedback, motionEnabled, revealShop, type Action } from "./feedback"
+import { feedback, jokerFeedback, motionEnabled, revealShop, type Action } from "./feedback"
 import { FLEE_LIMIT, weaponWarning } from "./combat"
 import { useEffect, useRef, useState } from 'react'
 import '@fontsource/jersey-10/latin-400.css'
@@ -31,13 +33,9 @@ import { attackPreview, cardBadge, guide } from './guide'
 
 import { tiltCard, resetTilt } from './tilt'
 
-import { cards } from './cardFaces'
+import { cards, greenCards, greenRoomFace, roomFace } from './cardFaces'
 
-type Card = typeof cards[number] | ReturnType<typeof jokerFace>
-function face(card: Face | Offer): Card {
-  if ('index' in card) return jokerFace(card)
-  return cards.find(item => item.id === card.id)!
-}
+import { CardArt, type Card } from './CardArt'
 
 export default function Cards({ initial, enter, sound, setSound }: SoundSettings & { initial: Game, enter: (game: Game) => void }) {
   const [record, setSnapshot] = useState(initial)
@@ -62,11 +60,19 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   const [notice, setNotice] = useState('')
   const alertDialog = useRef<HTMLDialogElement>(null)
   const game = { ...snapshot.state, limit: snapshot.state.limit ?? Infinity }
-  const { hp, weapon, limit, drank, turn, round, remainingCards } = game
-  const room = game.room.map(face)
+  const { hp, weapon, limit, poison = 0, drankAntidote, drank, turn, round, remainingCards } = game
+  const green = initial.playingDeck === 'green'
+  const faces = green ? greenCards : cards
+  function face(card: Face | Offer): Card {
+    if ('index' in card) return jokerFace(card)
+    return green ? greenRoomFace(card) : roomFace(card)
+  }
+  const room = game.room.map(green ? greenRoomFace : roomFace)
   const bag = game.bag.map(face)
   const [selected,select]=useState<Card>()
   const [preview, setPreview] = useState<'Punch' | 'Store'>()
+  const [special, setSpecial] = useState<Effect>()
+  const [oracle, setOracle] = useState(initial.state.reveal)
   const inventory = useRef<HTMLDialogElement>(null)
   const animations = useAnimations()
   const audio=useRef<AudioContext|null>(null)
@@ -90,7 +96,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   const over = snapshot.status !== 'ACTIVE'
   const result = victory ? 'Victory!' : snapshot.status === 'LOST' ? 'Game Over'
     : snapshot.status === 'EXPIRED' ? 'Game expired' : 'Run ended'
-  const killer = cards.find(card => card.id === snapshot.summary?.killedBy)
+  const killer = faces.find(card => card.id === snapshot.summary?.killedBy)
   const gameOver = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (over) gameOver.current?.showModal()
@@ -142,6 +148,8 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   }
   function applyRemote(next: Game) {
     resetBoard(next.state)
+    setSpecial(undefined)
+    setOracle(next.state.reveal)
     inventory.current?.close()
     escapeDialog.current?.close()
     downgrade.current?.close()
@@ -163,7 +171,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     locked.current = true
     setPending(true)
     try {
-      const next = await startGame()
+      const next = await startGame(undefined, initial.playingDeck)
       enter(next)
     } catch {
       locked.current = false
@@ -278,6 +286,38 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     return !run.dirty() || !!await confirmRun(run.flush())
   }
 
+  async function useSpecial(targets: string[]) {
+    if (!special || locked.current || motion.current || over) return
+    const controller = new AbortController()
+    motion.current = controller
+    inventory.current?.close()
+    setSpecial(undefined)
+    setCue(abilities[special][0])
+    setMovement('purchase')
+    setStage({ ...snapshot, state: { ...snapshot.state, shopping: false } })
+    try {
+      const next = await send(tutorial && special === 'REAP' ? { type: 'REAP', cardId: targets[0] }
+        : { type: 'JOKER', effect: special, targets })
+      if (!next || controller.signal.aborted) return
+      if (board.current && motionEnabled()) {
+        await jokerFeedback(board.current, controller.signal, special, targets)
+          .catch(error => console.warn('Skipped Joker animation', error))
+      }
+      if (controller.signal.aborted) return
+      if (next.round !== round) setOrder(next.room.map(c => c.id))
+      else if (special === 'TRICKSTER' || special === 'IMPOSTOR') {
+        const replacement = next.room[room.findIndex(c => c.id === targets[0])]
+        setOrder(order.map(id => id === targets[0] ? replacement.id : id))
+      }
+      if (special === 'ORACLE') setOracle(next.reveal)
+      ping(720)
+    } finally {
+      motion.current = undefined
+      setMovement(undefined)
+      setStage(undefined)
+    }
+  }
+
   async function act(action: Action,card=selected, purchase=false){
     let move: Move
     if (action === 'Flee') move = { type: 'FLEE' }
@@ -315,11 +355,12 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
       const combat = action === 'Strike' || action === 'Punch'
       setCue(combat
         ? [action === 'Strike' && card && `${Math.min(weapon, card.value)} blocked`,
-            lost > 0 && `−${lost} HP`, reward > 0 && `+${reward} gold`].filter(Boolean).join(' · ')
+            lost > 0 && `−${lost} HP`, (next.poison ?? 0) > poison && `Poisoned ☠ ${next.poison}`, reward > 0 && `+${reward} gold`].filter(Boolean).join(' · ')
         : action === 'Flee' ? 'Returning cards to the deck'
         : action === 'Store' ? 'Stored in your bag'
         : action === 'Equip' ? `Blocks ${next.weapon} damage · Strike any rank`
-        : lost ? `+${-lost} HP` : 'Full health')
+        : card?.potionType === 'antidote' ? 'Poison cleared'
+        : poison ? `${next.hp} HP after poison` : lost ? `+${-lost} HP` : 'Full health')
       try {
         await feedback(board.current, controller.signal, action, card, snapshot.state, next,
           () => flushSync(reveal))
@@ -348,9 +389,17 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     remainingCards > 0 && room.length > 0 && game.escapes > 0
   const strike = selected?.monster ? attackPreview(snapshot.state, selected.value, 'Strike') : null
   const punch = selected?.monster ? attackPreview(snapshot.state, selected.value, 'Punch') : null
-  const healing = selected?.suit === 'hearts' && !drank ? Math.min(20 - hp, selected.value) : 0
-  const damage = Math.min(hp, (preview === 'Punch' ? punch : strike ?? punch)?.damage ?? 0)
-  const actionsLeft = 3 - turn
+  const antidote = selected?.potionType === 'antidote'
+  const blockedDrink = antidote ? drankAntidote || !poison : drank
+  const idleHP = afterPoison(hp, poison)
+  const drinkHP = !selected || blockedDrink ? hp : antidote ? hp : afterPoison(Math.min(20, hp + selected.value), poison)
+  const projected = !selected ? hp : selected.monster ? (preview === 'Punch' ? punch : strike ?? punch)?.hp ?? hp
+    : selected.suit === 'hearts' && preview !== 'Store' ? drinkHP : idleHP
+  const healing = Math.max(0, projected - hp)
+  const damage = Math.max(0, hp - projected)
+  const poisonCost = poison ? idleHP ? `${idleHP} HP left` : 'Fatal' : ''
+  const venom = selected?.poison ?? 0
+  const actionsLeft = actionLimit(game) - turn
   function attack(action: 'Strike' | 'Punch') {
     if (!tutorial && !replay && (action === 'Strike' ? strike : punch)?.hp === 0) {
       setRisk(action)
@@ -359,7 +408,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   }
   const instruction = lesson && {
     STRIKE: 'Strike', PUNCH: 'Use bare hands against', EQUIP: 'Equip', STORE: 'Store', DRINK: 'Drink',
-    FLEE: 'Flee', REAP: 'Remove', PURCHASE: 'Buy', CLOSE_SHOP: 'Leave the shop', ABANDON: '',
+    FLEE: 'Flee', JOKER: 'Use Joker', REAP: 'Remove', PURCHASE: 'Buy', CLOSE_SHOP: 'Leave the shop', ABANDON: '',
   }[lesson.type]
   return <main data-animations={animations} data-danger={light.danger} data-health={light.health} data-final={light.final} data-outcome={light.outcome}
     data-moving={moving} data-selection={selected?.monster ? 'monster' : selected?.suit} ref={board} className="dungeon" data-tutorial={tutorial} aria-busy={busy} onKeyDown={e=>{if(e.key==='Escape')clear()}}>
@@ -387,8 +436,8 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         </span>
       </output>
     </div>
-    {!over && game.shopping && !arriving && <Shop tutorial={tutorial} stock={game.offers.map(jokerFace)} pending={busy} gold={game.gold} hp={hp} drank={drank}
-      room={room} onReap={cardId => send({ type: 'REAP', cardId })}
+    {!over && game.shopping && !arriving && <Shop tutorial={tutorial} stock={game.offers.map(jokerFace)} pending={busy} gold={game.gold} hp={hp} poison={poison} drank={drank}
+      onSpecial={setSpecial}
       onClose={() => send({ type: 'CLOSE_SHOP' })}
       onBuy={(item, store) => {
         if (item.price > game.gold) return
@@ -397,6 +446,8 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         } else if (item.suit === 'diamonds') equipCard(item, true)
         else act('Drink', item, true)
       }}/>}
+    {special && <JokerDialog green={green} effect={special} board={snapshot.state} onCancel={() => setSpecial(undefined)} onUse={useSpecial}/>}
+    {oracle && <OracleDialog green={green} cards={oracle} close={() => setOracle(undefined)}/>}
     <aside className="utilities">
       <div className="utility-group" inert={busy}>
         {replay ? <button className="exit-lesson" onClick={backToResults}>Exit replay</button> :
@@ -424,11 +475,16 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         onClick={() => escapeDialog.current?.showModal()}>
         <Icon name="boot"/>Flee {game.escapes}/{FLEE_LIMIT}
       </button>
-      <div className="actions" aria-hidden="true">{[1,2,3].map(i=><i key={i} data-next={!!selected && i===turn+1} className={turn>=i?'lit':''}/>)}</div>
+      <div className="actions" aria-hidden="true">{Array.from({length: actionLimit(game)}, (_, i) => i + 1).map(i=><i key={i} data-next={!!selected && i===turn+1} className={turn>=i?'lit':''}/>)}</div>
       <button className="bag" aria-label={'Bag, items '+bag.length} aria-haspopup="dialog"
         data-guide={useBag} disabled={over} onClick={()=>inventory.current?.showModal()}><Icon name="potion"/>{bag.length}</button>
       <div className="flame"><Icon name="torch"/></div>
     </header>
+    {green && !over && <div className="poison-status" role="status">
+      <strong data-active={!!poison}>{poison ? `☠ −${poison} HP/action` : 'No poison'}</strong>
+      <span data-used={drank}>Health {drank ? 'used' : '1/1'}</span>
+      <span data-used={!!drankAntidote}>Antidote {drankAntidote ? 'used' : '1/1'}</span>
+    </div>}
     <section className="encounter" inert={busy}>
       {tutorial ? <div className="lesson" role="status">
         <h1>{over ? 'Tutorial complete' : `Room ${round}/5 · ${actionsLeft} ${actionsLeft === 1 ? 'action' : 'actions'} left`}</h1>
@@ -440,14 +496,14 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
       </h1>}
       <div className="hand">{slots(order, room).map((c,i)=>{
         if (!c) return <div key={'empty-' + i} className="empty-slot" aria-hidden="true" />
-        const stays = !over && turn === 2 && !!selected && selected !== c
+        const stays = !over && actionsLeft === 1 && !!selected && selected.id !== c.id
         const prediction = !over ? cardBadge(snapshot.state, c, preview === 'Punch' ? undefined : selected) : undefined
         const badge = stays && !(selected?.suit === 'diamonds' && c.monster) ? 'Stays' : prediction
         const lockedRank = c.monster && c.value > limit
-        return <button data-card={c.id} data-stays={stays} data-badge={badge} data-blocked={c.monster && c.value > limit} key={c.id} aria-label={c.name+', '+c.value+' of '+c.suit+(badge ? ', '+badge : '')} aria-pressed={selected===c} data-guide={target === c.id} disabled={over}
+        return <button data-card={c.id} data-stays={stays} data-badge={badge} data-blocked={c.monster && c.value > limit} key={c.id} aria-label={c.name+', '+c.value+' of '+c.suit+(c.poison ? ', poison '+c.poison+' per action' : '')+(badge ? ', '+badge : '')} aria-pressed={selected?.id===c.id} data-guide={target === c.id} disabled={over}
         onPointerEnter={tiltCard} onPointerMove={tiltCard}
         onPointerLeave={resetTilt} onPointerCancel={resetTilt}
-        onClick={()=>{ping();setPreview(undefined);select(selected===c?undefined:c)}}><span style={c.style}/>
+        onClick={()=>{ping();setPreview(undefined);select(selected?.id===c.id?undefined:c)}}><CardArt card={c}/>
           {badge && <b>{badge}</b>}
           {(lockedRank || prediction === 'Locks on strike') && <i className="rank-lock" data-preview={!lockedRank}><Icon name="lock"/></i>}</button>})}</div>
       <footer aria-live="polite">
@@ -458,7 +514,11 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
           <div><strong>{selected.name}</strong>
             {selected.monster ? (strike?.gold || punch?.gold ? ` · +${selected.value} gold` : ' · Fatal')
               : selected.suit === 'diamonds' ? ` · Blocks ${selected.value} damage`
-              : drank ? ' · Already drank this room' : hp === 20 ? ' · Full health' : ` · HP ${hp} → ${hp + healing}`}
+              : antidote ? drankAntidote ? ' · Already used this room' : poison ? ' · Clears poison immediately' : ' · No poison to cure'
+              : drank ? ' · Already drank this room' : ` · HP ${hp} → ${drinkHP}`}
+            {venom > 0 && <small className="venom-note">{venom <= poison ? 'Current poison stays' :
+              strike && weapon >= selected.value ? `Strike blocks poison · Bare hands inflict ☠ ${venom}` :
+              `Poison −${venom} HP per action starting next turn`}</small>}
           </div>
           <div className="choices">
             {selected.monster && punch ? <>
@@ -473,10 +533,12 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
                 Bare hands −{punch.damage} HP
                 <small>{punch.hp ? `${punch.hp} HP left${weapon ? ' · Same limit' : ''}` : 'Fatal'}</small>
               </button></> :
-            selected.suit==='diamonds' ? <button onClick={()=>equipCard(selected)}>Equip<small>Strike any rank</small></button> : <>
-              <button disabled={drank} onClick={()=>act('Drink')}>{drank ? 'Already drank' : `Drink +${healing} HP`}<small>Once per room</small></button>
+            selected.suit==='diamonds' ? <button data-fatal={!idleHP} onClick={()=>equipCard(selected)}>Equip<small>{poisonCost || 'Strike any rank'}</small></button> : <>
+              <button disabled={blockedDrink} data-fatal={!drinkHP} onClick={()=>act('Drink')}>
+                {antidote ? 'Cure poison' : drank ? 'Already drank' : poison ? `Drink → ${drinkHP} HP` : `Drink +${drinkHP - hp} HP`}
+                <small>{!drinkHP ? 'Fatal' : 'Once per room'}</small></button>
               <button onPointerEnter={() => setPreview('Store')} onPointerLeave={() => setPreview(undefined)}
-                onFocus={() => setPreview('Store')} onBlur={() => setPreview(undefined)} onClick={()=>act('Store')}>Store<small>Bag {bag.length} → {bag.length + 1}</small></button></>}
+                onFocus={() => setPreview('Store')} onBlur={() => setPreview(undefined)} data-fatal={!idleHP} onClick={()=>act('Store')}>Store<small>{poisonCost || `Bag ${bag.length} → ${bag.length + 1}`}</small></button></>}
           </div>
         </div>:<span className="guide">{stage ? cue : useBag ? 'Open your bag' : lesson?.type === 'FLEE' ? 'Choose Flee' : lesson ? 'Choose the highlighted card' : <>{!replay && game.actions === 0 && !hint?.flee && <strong>Survive all 44 cards. </strong>}{hint?.text ?? 'Select a card to see your options.'}</>}</span>}
       </footer>
@@ -496,7 +558,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         ? <>Dungeon cleared with {hp} HP</>
         : snapshot.status === 'EXPIRED' ? 'This run reached its 14-day limit.'
         : snapshot.status === 'ABANDONED' ? 'This run has ended.'
-        : <>{killer ? `Defeated by ${killer.name}` : 'You fell'} in Room {round}</>}</p>
+        : <>{game.poisonDeath ? 'Poisoned' : killer ? `Defeated by ${killer.name}` : 'You fell'} in Room {round}</>}</p>
       {!replay && snapshot.status === 'LOST' && !record.review && killer &&
         <p>{game.escapes && remainingCards ? 'You still had an escape. Fleeing sends the remaining cards to the bottom of the deck.' : `A rank ${killer.value} monster deals ${killer.value} damage barehanded. Try saving a weapon for it.`}</p>}
       {!replay && snapshot.status === 'LOST' && record.review &&
@@ -519,23 +581,33 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         <h2 id="potions-title">Item bag</h2>
         <button aria-label="Close bag" onClick={() => inventory.current?.close()}>×</button>
       </header>
-      <p id="potions-hint">{!bag.length ? 'Store hearts or Joker cards here.'
+      <p id="potions-hint">{bag.some(card => 'effect' in card && card.effect) ? 'Special Jokers cost 0 actions. Other items cost 1 action.'
+        : !bag.length ? 'Store hearts or Joker cards here.'
+        : green ? 'One health potion and one antidote per room.'
         : drank ? 'You can drink again next room.'
         : hp === 20 ? 'Full HP. Drinking still costs 1 action.'
         : 'Choose a card to use for 1 action.'}</p>
       {bag.length > 0 && <div className="potion-cards">
         {bag.map((card, i) => {
+          if ('effect' in card && card.effect) return <button key={card.id}
+            disabled={busy} aria-label={`Use ${card.name}, ${abilities[card.effect][1]}`} onClick={() => setSpecial(card.effect)}>
+            <span style={card.style}/>
+            {card.name}
+          </button>
           const isWeapon = card.suit === 'diamonds'
           const heal = Math.min(20 - hp, card.value)
-          return <button key={card.name+i} disabled={!isWeapon && drank}
-            aria-label={isWeapon ? `Equip ${card.name}, ${card.value} damage blocked` : `Drink ${card.name}, ${card.value} of hearts, restore ${heal} HP`}
+          const cure = card.potionType === 'antidote'
+          const left = cure ? hp : afterPoison(hp + (isWeapon ? 0 : heal), poison)
+          const outcome = poison && !cure ? left ? ` · ${left} HP left` : ' · Fatal' : ''
+          return <button key={card.name+i} disabled={cure ? !poison || drankAntidote : !isWeapon && drank}
+            aria-label={cure ? 'Drink antidote to clear poison' : (isWeapon ? `Equip ${card.name}, ${card.value} damage blocked` : `Drink ${card.name}, restore ${heal} HP`) + outcome}
             onClick={() => {
               inventory.current?.close()
               if (isWeapon) equipCard(card)
               else act('Drink', card)
             }}>
-            <span style={card.style}/>
-            {isWeapon ? "Blocks " + card.value : "+" + heal + " HP"}
+            <CardArt card={card}/>
+            {cure ? drankAntidote ? 'Used' : poison ? 'Cure poison' : 'No poison' : isWeapon ? "Blocks " + card.value : "+" + heal + " HP"}{outcome}
           </button>
         })}
       </div>}
@@ -551,12 +623,13 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     </dialog>
     <dialog ref={fatal} className="fatal-attack" aria-labelledby="fatal-title" aria-describedby="fatal-detail" onKeyDown={e => e.stopPropagation()}>
       <h2 id="fatal-title">This attack ends your run</h2>
-      <p id="fatal-detail">You have {hp} HP. This attack deals {(risk === 'Strike' ? strike : punch)?.damage} damage.
+      <p id="fatal-detail">You have {hp} HP. This action costs {(risk === 'Strike' ? strike : punch)?.damage} HP.
+        {poison > 0 && ' Active poison applies after the hit if you survive it.'}
         {strike?.hp ? ' Strike with your weapon to survive instead.' : !canFlee && ' Check your other cards and bag before committing.'}</p>
-      {canFlee && <button className="fatal-flee" disabled={busy} onClick={() => {
+      {canFlee && idleHP > 0 && <button className="fatal-flee" disabled={busy} onClick={() => {
         fatal.current?.close()
         void act('Flee')
-      }}>Flee room · {game.escapes} {game.escapes === 1 ? 'escape' : 'escapes'} left</button>}
+      }}>Flee room · {poison > 0 && `${idleHP} HP left · `}{game.escapes} {game.escapes === 1 ? 'escape' : 'escapes'} left</button>}
       <div className="dialog-choice">
         <button onClick={() => fatal.current?.close()}>Go back</button>
         <button onClick={() => { fatal.current?.close(); act(risk) }}>Attack anyway</button>
@@ -565,6 +638,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     <dialog ref={escapeDialog} aria-labelledby="escape-title" aria-describedby="escape-detail"
       onKeyDown={e => e.stopPropagation()}>
       <h2 id="escape-title">Flee this room?</h2>
+      {!!poison && <p>Fleeing keeps poison active. {idleHP ? `You’ll have ${idleHP} HP left.` : 'You will die from poison.'}</p>}
       <p id="escape-detail">You can flee up to {FLEE_LIMIT} times per run. {game.escapes === 1
         ? 'This is your last escape.'
         : `You’ll have ${Math.max(0, game.escapes - 1)} left after this.`} {replay ? 'Fleeing ends this practice room. Your score stays the same.' : <>Unplayed cards go to the bottom of the deck. You keep previous results. Fleeing counts as one action and {remaining === 1 ? "opens the shop" : "starts a new room"}.</>}</p>
