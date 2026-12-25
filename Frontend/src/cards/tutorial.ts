@@ -1,5 +1,5 @@
 import { resolve, roomMoves, type GameState, type Move } from './engine.ts'
-import { stockShop } from './economy.ts'
+import { tutorialStock } from './economy.ts'
 
 export const challenges = [
   'Defeat the Dire Wolf and finish at 20 HP. Leave the Gargoyle for next room.',
@@ -43,7 +43,7 @@ export function teach(state: GameState, move: Move) {
       (state.round <= 4 ? !viable(state, move) : move.type === 'FLEE')) {
     return { error: 'FOLLOW_LESSON' }
   }
-  return resolve(state, move, () => stockShop(() => 0))
+  return resolve(state, move, () => tutorialStock)
 }
 
 export function explainAttempt(state: GameState, move: Move) {

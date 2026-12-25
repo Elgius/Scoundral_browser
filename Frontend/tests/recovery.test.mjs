@@ -105,7 +105,7 @@ test('tutorial reload retries a lost checkpoint response before saving the next 
 })
 
 import { lessons } from './practicePath.ts'
-import { stockShop } from '../src/cards/economy.ts'
+import { jokerCatalog, stockShop, tutorialStock } from '../src/cards/economy.ts'
 import { practice } from '../../backend/src/tutorial.ts'
 
 function opening() {
@@ -131,7 +131,7 @@ test('room deals, bag use and fleeing play locally until a single background sho
   assert.equal(shop.state.hp, 14)
   assert.equal(shop.state.gold, 23)
   assert.equal(shop.state.shopping, true)
-  assert.equal(shop.state.offers.length, 5)
+  assert.equal(shop.state.offers.length, 2)
   assert.equal(fetch.mock.callCount(), 1)
   const options = fetch.mock.calls[0].arguments[1]
   const sent = JSON.parse(options.body)
@@ -215,7 +215,7 @@ test('bounded previews match full server deals through the 10, 15 and 20 action 
   storage(t)
   const cards = Array.from({ length: 44 }, (_, i) =>
     ({ id: 'fixture-' + i, suit: 'diamonds', value: 2 + i % 9, monster: false }))
-  let state = { ...opening().state, room: cards.slice(0, 4), deck: cards.slice(4), nextStock: stockShop(() => 0) }
+  let state = { ...opening().state, room: cards.slice(0, 4), deck: cards.slice(4), nextStock: tutorialStock }
   let version = 0
   const snapshot = () => publicGame({ ...game, version, currentState: state, expiresAt: new Date(Date.now() + 60000) })
   const batches = []
@@ -245,9 +245,9 @@ test('bounded previews match full server deals through the 10, 15 and 20 action 
 test('a randomized Joker waits for the server and replaces the local draw preview', async t => {
   storage(t)
   const initial = opening()
-  const trickster = stockShop(() => .31).at(-1)
+  const trickster = jokerCatalog.find(card => card.effect === 'TRICKSTER')
   initial.state.shopping = true
-  initial.state.offers = [{ ...stockShop()[0], id: 'weapon', monster: false }, { ...trickster, id: 'swap', monster: false }]
+  initial.state.offers = [{ ...tutorialStock[0], id: 'weapon', monster: false }, { ...trickster, id: 'swap', monster: false }]
   initial.state.gold = 30
   const run = runSession(initial)
   const commands = [

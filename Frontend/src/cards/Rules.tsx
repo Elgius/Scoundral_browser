@@ -20,7 +20,7 @@ export function Rules({ dialog, back, enter }: { enter?: (game: Game) => void, d
       <p>Defeat a monster to earn its rank in gold. The Joker Shop first opens after {FIRST_SHOP} actions. Each visit adds {SHOP_DELAY} actions to the next wait. Escapes count as actions. Storing a purchase costs no action. Using it immediately closes the shop. Equipping or drinking costs one action. Gold and items reset each run.</p>
       <details>
         <summary>Special Jokers</summary>
-        <p>Each shop offers one random special. Use it and leave, or pay once to store it. Specials cost no actions. Removing a monster with magic gives no gold or kill points. Defeating a weakened monster awards its new rank.</p>
+        <p>Each visit offers 2 to 5 different cards drawn at random from weapons, potions and specials. Use a special and leave, or pay once to store it. Specials cost no actions. Removing a monster with magic gives no gold or kill points. Defeating a weakened monster awards its new rank.</p>
         {jokerCatalog.map(item => item.effect && <p key={item.effect}>
           <strong>{item.name} · {item.price ? item.price + ' gold' : 'Free'}</strong> {abilities[item.effect][1]}
         </p>)}

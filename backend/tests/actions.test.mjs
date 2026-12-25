@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { stockShop } from '../../Frontend/src/cards/economy.ts'
+import { tutorialStock } from '../../Frontend/src/cards/economy.ts'
 import { opening } from '../src/game.ts'
 import { parseCommand, resolve } from '../src/actions.ts'
 
@@ -62,7 +62,7 @@ test('potions cost actions, cap health and reset after escaping', () => {
 })
 
 test('shop stock, spending, bag weapons, immediate use and close', () => {
-  let s = play(fixture(['clubs-2'], { actions: 9, gold: 60 }), 'FLEE')
+  let s = resolve(fixture(['clubs-2'], { actions: 9, gold: 60 }), { type: 'FLEE' }, () => tutorialStock).state
   assert.equal(s.shopping, true)
   assert.equal(new Set(s.offers.map(o => o.id)).size, 5)
   const [weapon, , potion] = s.offers
@@ -127,7 +127,7 @@ test('practice accepts the original solution, then accepts a free choice of shop
 })
 
 test('Grim Reaper removes only a chosen room card without spending an action or scoring a kill', () => {
-  const shop = resolve(fixture(['clubs-2', 'spades-14', 'hearts-7', 'diamonds-2'], { actions: 9 }), { type: 'PUNCH', cardId: 'clubs-2' }, () => stockShop(() => 0)).state
+  const shop = resolve(fixture(['clubs-2', 'spades-14', 'hearts-7', 'diamonds-2'], { actions: 9 }), { type: 'PUNCH', cardId: 'clubs-2' }, () => tutorialStock).state
   const reaper = shop.offers.find(o => o.name === 'Grim Reaper')
   const move = { type: 'REAP', cardId: 'spades-14' }
   const cmd = { ...move, version: 1, actionId: crypto.randomUUID() }
@@ -148,7 +148,7 @@ test('Grim Reaper removes only a chosen room card without spending an action or 
 })
 
 test('stored Reaper survives checkout and removes one room card for free even after drinking', () => {
-  const shop = resolve(fixture(['hearts-2', 'spades-14', 'clubs-5', 'diamonds-2'], { actions: 9 }), { type: 'DRINK', cardId: 'hearts-2' }, () => stockShop(() => 0)).state
+  const shop = resolve(fixture(['hearts-2', 'spades-14', 'clubs-5', 'diamonds-2'], { actions: 9 }), { type: 'DRINK', cardId: 'hearts-2' }, () => tutorialStock).state
   const reaper = shop.offers.find(o => o.effect === 'REAP')
   const stored = play(shop, 'PURCHASE', reaper.id, 'STORE')
   assert.deepEqual(stored, { ...shop, bag: [reaper], offers: shop.offers.filter(o => o !== reaper) })

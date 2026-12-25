@@ -13,10 +13,10 @@ const start = () => ({
 const use = (state, effect, targets = [], random = () => .5) =>
   resolve(state, { type: 'JOKER', effect, targets }, undefined, random)
 const pair = ['clubs-14', 'spades-12']
-test('each special has one equal share of the fifth slot', () => {
-  specials.forEach(({effect}, i) => {
-    const stock = stockShop(() => (i + .5) / specials.length)
-    assert.deepEqual(stock.filter(c => c.effect).map(c => c.effect), [effect])
+test('every catalog card can be drawn first with equal probability', () => {
+  jokerCatalog.forEach((card, i) => {
+    const stock = stockShop(() => (i + .5) / jokerCatalog.length)
+    assert.deepEqual(stock[0], card)
   })
 })
 for (const { effect, id, price } of specials) {

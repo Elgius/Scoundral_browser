@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advanceRun, stockShop, shopProgress } from '../src/cards/economy.ts'
+import { advanceRun, jokerCatalog, stockShop, shopProgress } from '../src/cards/economy.ts'
 
 test('gold accumulates and the shop opens after progressively longer waits', () => {
   let run = { actions: 0, gold: 0 }
@@ -24,16 +24,22 @@ test('a run ending on a shop turn skips the shop', () => {
     { actions: 10, gold: 13, shopping: false })
 })
 
-test('each visit offers two distinct weapons and two distinct potions at double rank', () => {
-  for (let i = 0; i < 50; i++) {
-    const stock = stockShop()
-    assert.ok(stock.pop().effect)
-    assert.deepEqual(stock.map(card => card.suit), ['diamonds', 'diamonds', 'hearts', 'hearts'])
-    assert.equal(new Set(stock.map(card => card.value)).size, 4)
-    for (const card of stock) {
-      const min = card.suit === 'hearts' ? 5 : 11
-      assert.ok(card.value >= min && card.value <= min + 3)
-      assert.equal(card.price, 2 * card.value)
+test('shop sizes have equal ranges and cards are drawn without replacement', () => {
+  for (const count of [2, 3, 4, 5]) {
+    for (const offset of [0, .9999]) {
+      const stock = stockShop(() => (count - 2 + offset) / 4)
+      assert.equal(stock.length, count)
+      assert.equal(new Set(stock.map(card => card.name)).size, count)
     }
+  }
+  assert.ok(stockShop(() => 0).every(card => card.suit === 'diamonds'))
+  assert.ok(stockShop(() => .9999).every(card => card.effect))
+})
+
+test('weapons and potions cost double their rank', () => {
+  for (const card of jokerCatalog.filter(card => !card.effect)) {
+    const min = card.suit === 'hearts' ? 5 : 11
+    assert.ok(card.value >= min && card.value <= min + 3)
+    assert.equal(card.price, 2 * card.value)
   }
 })

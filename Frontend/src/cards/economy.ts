@@ -47,12 +47,12 @@ const specials = (Object.keys(abilities) as Effect[]).map((effect, index): Stock
 }))
 export const jokerCatalog = [...weaponStock, ...potionStock, ...specials]
 
+export const tutorialStock = [...weaponStock.slice(0, 2), ...potionStock.slice(0, 2), specials[0]]
+
 export function stockShop(random = Math.random): StockItem[] {
-  function pair(stock: StockItem[]) {
-    const pool = [...stock]
-    return [0, 1].map(() => pool.splice(Math.floor(random() * pool.length), 1)[0])
-  }
-  return [...pair(weaponStock), ...pair(potionStock), specials[Math.floor(random() * specials.length)]]
+  const count = 2 + Math.floor(random() * 4)
+  const pool = [...jokerCatalog]
+  return Array.from({ length: count }, () => pool.splice(Math.floor(random() * pool.length), 1)[0])
 }
 
 export function advanceRun(run: { actions: number, gold: number }, reward: number, finished: boolean) {

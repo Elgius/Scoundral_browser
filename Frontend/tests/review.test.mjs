@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { practice } from '../../backend/src/tutorial.ts'
 import { publicGame, rememberRoom } from '../../backend/src/game.ts'
 import { resolve } from '../src/cards/engine.ts'
-import { stockShop } from '../src/cards/economy.ts'
+import { stockShop, tutorialStock } from '../src/cards/economy.ts'
 import { coaching, rehearse } from '../src/cards/review.ts'
 
-const initial = () => ({ ...practice(), nextStock: stockShop(() => 0), hp: 5 })
+const initial = () => ({ ...practice(), nextStock: tutorialStock, hp: 5 })
 function advance(previous, move) {
   const next = resolve(previous, move, () => previous.nextStock)
   assert.ok(!next.error)
