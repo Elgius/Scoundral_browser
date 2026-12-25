@@ -371,6 +371,8 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   const hint = !tutorial && !over ? guide(snapshot.state) : undefined
   const light = lighting(snapshot.state, snapshot.status, hint?.flee)
   const nearShop = !over && !game.shopping && remaining <= 2
+  const canFlee = !over && !game.shopping && !(tutorial && round > 4) &&
+    remainingCards > 0 && room.length > 0 && game.escapes > 0
   const strike = selected?.monster ? attackPreview(snapshot.state, selected.value, 'Strike') : null
   const punch = selected?.monster ? attackPreview(snapshot.state, selected.value, 'Punch') : null
   const healing = selected?.suit === 'hearts' && !drank ? Math.min(20 - hp, selected.value) : 0
@@ -443,7 +445,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         </small>}
       </div>
       <div className="deck"><Icon name="deck"/>Deck {remainingCards}</div>
-      <button className="escape" data-guide={lesson?.type === 'FLEE' || hint?.flee} disabled={(tutorial && round > 4) || over || !remainingCards || !game.escapes}
+      <button className="escape" data-guide={lesson?.type === 'FLEE' || hint?.flee} disabled={!canFlee}
         aria-label={`Flee, ${game.escapes} of ${FLEE_LIMIT} escapes left`}
         onClick={() => escapeDialog.current?.showModal()}>
         <Icon name="boot"/>Flee {game.escapes}/{FLEE_LIMIT}
@@ -573,11 +575,14 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         <button onClick={() => { retry.current?.close(); clear(); setShowHint(true) }}>Show hint</button>
       </div>
     </dialog>
-    <dialog ref={fatal} aria-labelledby="fatal-title" onKeyDown={e => e.stopPropagation()}>
+    <dialog ref={fatal} className="fatal-attack" aria-labelledby="fatal-title" aria-describedby="fatal-detail" onKeyDown={e => e.stopPropagation()}>
       <h2 id="fatal-title">This attack ends your run</h2>
-      <p>{selected?.name} deals {(risk === 'Strike' ? strike : punch)?.damage} damage. You have {hp} HP.</p>
-      <p>{strike?.hp ? 'Strike with your weapon to survive instead.' : remainingCards && game.escapes
-        ? 'You can still flee this room.' : 'Check your other cards and bag before committing.'}</p>
+      <p id="fatal-detail">You have {hp} HP. This attack deals {(risk === 'Strike' ? strike : punch)?.damage} damage.
+        {strike?.hp ? ' Strike with your weapon to survive instead.' : !canFlee && ' Check your other cards and bag before committing.'}</p>
+      {canFlee && <button className="fatal-flee" disabled={busy} onClick={() => {
+        fatal.current?.close()
+        void act('Flee')
+      }}>Flee room · {game.escapes} {game.escapes === 1 ? 'escape' : 'escapes'} left</button>}
       <div className="dialog-choice">
         <button onClick={() => fatal.current?.close()}>Go back</button>
         <button onClick={() => { fatal.current?.close(); act(risk) }}>Attack anyway</button>

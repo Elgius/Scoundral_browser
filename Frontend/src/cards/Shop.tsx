@@ -60,12 +60,17 @@ export function Shop({ tutorial, stock, pending, gold, hp, drank, onClose, onBuy
           : <><Icon name="coin"/>{item.price} gold</>}</small>
       </div>
       <div className="shop-actions" inert={pending}>
-        <button className="quit-shop" onClick={onClose}>{pending ? 'Saving…' : 'Leave shop'}</button>
         <button disabled={poor || blocked} onClick={() => onBuy(item, false)}>
           Buy &amp; {weapon ? 'Equip' : 'Drink'}<small>1 action</small>
         </button>
         <button disabled={poor} onClick={store}>Buy &amp; Store<small>0 actions</small></button>
       </div>
+    </div>
+    <div className="shop-actions departure">
+      <button className="quit-shop" disabled={pending} onClick={onClose} aria-describedby="shop-gold">
+        {pending ? 'Saving…' : 'Continue adventure'}
+      </button>
+      <small id="shop-gold">Unspent gold carries over within this run.</small>
     </div>
   </dialog>
 }

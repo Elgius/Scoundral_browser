@@ -1,7 +1,7 @@
 .dungeon dialog.shop {
   --frame:#393445;
   --edge:#171420;
-  width:min(94vw,132svh,940px);
+  width:min(94vw,116svh,940px);
   max-width:none;
   max-height:94svh;
   padding:0;
@@ -9,7 +9,7 @@
   border-radius:18px;
   background:var(--frame);
   box-shadow:0 7px var(--edge),0 20px 50px #090519ab,inset 0 0 0 3px #736780;
-  font-size:clamp(18px,min(3vw,4svh),30px);
+  font-size:clamp(18px,min(3vw,3.6svh),30px);
   line-height:1;
 }
 .dungeon .shop::backdrop {background:#100827ac;backdrop-filter:blur(4px)}
@@ -133,10 +133,12 @@
 .attack {background:#844aca}
 .heal {background:#bd304f}
 .checkout small {font-size:.8em;margin-top:.2em;color:var(--gold)}
-.shop .shop-actions {display:flex;gap:.52em;width:61%}
+.shop .shop-actions {display:flex;gap:.52em;width:48%}
 .dungeon .shop-actions button {flex:1;padding:.27em .1em;--face:#ec484e;--base:#9b233c}
-.shop-actions button.quit-shop {flex:.8;--face:#ffbf43;--base:#b9691e;color:#321d2c;text-shadow:none}
-.shop-actions button:last-child {--face:#2699df;--base:#16528b}
+.checkout .shop-actions button:last-child {--face:#2699df;--base:#16528b}
+.shop .departure {width:100%;align-items:center;flex-direction:row-reverse;padding:0 .75em .85em;gap:.7em}
+.shop .departure small {flex:1;text-align:center;font-size:.8em}
+.shop-actions button.quit-shop {flex:0 0 48%;min-height:44px;--face:#ffbf43;--base:#b9691e;color:#321d2c;text-shadow:none}
 .shop-actions small {font-size:.71em;color:#fff;margin:.08em 0 0}
 .dungeon .shop-actions button:disabled {filter:saturate(.38);color:#ebdfed;--face:#61586c;--base:#44394f}
 .shop button:enabled:is(:hover,:focus-visible) {filter:brightness(1.12)}
@@ -152,25 +154,39 @@
   .stock button:hover span {translate:0 -.5em;rotate:0deg}
 }
 @media (max-width:680px) and (orientation:portrait) {
-  .dungeon dialog.shop {width:min(95vw,460px);font-size:clamp(18px,min(5.7vw,3svh),25px)}
+  .dungeon dialog.shop {width:min(95vw,460px);font-size:clamp(18px,min(5.7vw,2.75svh),25px)}
   .shop header {padding:.55em .5em .75em}
   .shop header h2 {font-size:1.32em;padding-inline:.27em}
   .shop .wallet {font-size:.88em;padding:.2em}
-  .shop .stock {display:grid;grid-template-columns:repeat(2,min(42%,15.5svh));gap:1em .8em;padding:1em .25em .55em}
+  .shop .stock {display:grid;grid-template-columns:repeat(2,min(42%,13svh));gap:1em .8em;padding:1em .25em .55em}
   .shop .stock button:only-child {grid-column:1/-1;justify-self:center;width:min(42%,15.5svh)}
   .dungeon .stock button {width:100%}
   .shop .checkout {flex-direction:column;gap:.5em;padding:.55em .8em .9em}
   .shop .shop-actions {width:100%;font-size:.88em}
+  .shop .departure {flex-direction:column;align-items:stretch;font-size:1em;padding-inline:.8em}
+  .shop-actions button.quit-shop {flex:auto}
   .offer-name {font-size:1.2em}
 }
-@media (max-height:620px) and (orientation:portrait) {
-  .shop .stock {grid-template-columns:repeat(2,min(42%,13.6svh))}
+@media (max-height:740px) and (orientation:portrait) {
+  .shop .stock {grid-template-columns:repeat(2,min(42%,11svh))}
 }
 @media (max-height:440px) and (orientation:landscape) {
-  .dungeon dialog.shop {font-size:clamp(15px,4.5svh,18px)}
+  .dungeon dialog.shop {font-size:clamp(15px,4svh,18px)}
   .shop header {padding-block:.3em .5em}
   .shop .stock {padding-block:1em .55em}
   .shop .checkout {padding-block:.5em .75em}
 }
 
 @keyframes open-shop {from {translate:0 12%;opacity:0} 75% {translate:0 -1%}}
+
+@media (max-height:610px) and (orientation:portrait) {
+  .dungeon dialog.shop .stock {display:flex;gap:.5em}
+  .dungeon dialog.shop .stock button {width:21%}
+}
+@media (max-height:370px) and (orientation:landscape) {
+  .dungeon dialog.shop {width:min(94vw,650px)}
+  .dungeon dialog.shop .stock {padding-block:.7em .3em;margin-top:.4em}
+  .dungeon dialog.shop .stock button {width:14svh}
+  .shop .departure {padding-bottom:.6em}
+  .shop .shop-lesson {padding-block:.15em}
+}

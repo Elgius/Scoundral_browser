@@ -28,14 +28,14 @@
 }
 
 @media (max-width:680px) and (orientation:portrait) {
-  .dungeon[data-tutorial] .shop .stock {grid-template-columns:repeat(2,min(41%,12svh)); gap:.75em}
+  .dungeon[data-tutorial] .shop .stock {grid-template-columns:repeat(2,min(41%,10svh)); gap:.75em}
   .shop .shop-lesson {font-size:.9em; padding:.5em .75em}
 }
 @media (max-height:700px) and (orientation:portrait) {
-  .dungeon[data-tutorial] .shop .stock {grid-template-columns:repeat(2,10svh)}
+  .dungeon[data-tutorial] .shop .stock {grid-template-columns:repeat(2,9svh)}
 }
-@media (max-height:520px) and (orientation:landscape) {
-  .dungeon[data-tutorial] .shop .stock button {width:17svh}
+@media (max-height:650px) and (orientation:landscape) {
+  .dungeon[data-tutorial] .shop .stock button {width:13svh}
 }
 .dungeon .ask-hint {color:var(--gold);text-decoration:underline;margin-left:.6em}
 .lesson .answer {color:var(--gold);margin-top:.2em}
