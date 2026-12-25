@@ -48,3 +48,9 @@ test('badges distinguish weapon protection, new restrictions and carried cards',
   assert.equal(cardBadge({ ...state, turn: 2 }, face(12), face(5)), 'Stays')
   assert.equal(cardBadge(state, face(5), face(5)), undefined)
 })
+
+test('hidden poison never changes hints before combat', () => {
+  const state = { ...board, hp: 9, room: [face(2), face(3), face(2, 'spades'), face(3, 'spades')].map(c => ({ ...c, monster: true })) }
+  assert.ok(!guide(state).flee)
+  assert.deepEqual(guide({ ...state, room: state.room.map(c => ({ ...c, poison: 3 })) }), guide(state))
+})

@@ -224,7 +224,7 @@
     to {background-position:0 0;opacity:0}
   }
 
-.hand .forest-card,.potion-cards .forest-card,.joker-test .test-room .forest-card {
+.poison-intro .forest-card,.hand .forest-card,.potion-cards .forest-card,.joker-test .test-room .forest-card {
   display:grid;grid-template-rows:1fr auto 1fr;align-items:center;container-type:inline-size;
   background:#fff2d6;color:#103e28;text-shadow:none;overflow:hidden;
   border:2px solid #11281b;box-sizing:border-box;
@@ -258,16 +258,20 @@
   font-size:clamp(16px,min(4.7vw,3svh),26px);color:#fff1cd;
 }
 .poison-status strong {color:#c8b4dc;font-weight:400}
-.poison-status strong[data-active=true],.venom-note {color:#bcff77}
-.poison-status span[data-used=true] {color:#c0a8d6}
-.venom-note {display:block;font-size:.86em}
-.forest-card {position:relative}
-.forest-card .venom {
-  position:absolute;right:5%;top:4%;padding:1cqw 3cqw 2cqw;
-  background:#163b24;color:#cafe78;border-radius:4cqw;
-  font:normal 18cqw/1 'Jersey 10',sans-serif;
+.potion-use {display:inline-flex;align-items:center;gap:.3em;min-width:3.4em}
+.potion-use [role=img] {
+  width:1.6em;aspect-ratio:1;flex:none;transform:scale(1.22);
 }
-
+/* Follow the bottle silhouettes inside the shared card artwork. */
+.potion-use [aria-label=Health] {
+  clip-path:polygon(42% 16%,57% 16%,59% 22%,59% 30%,67% 27%,72% 27%,69% 31%,74% 35%,73% 41%,65% 36%,60% 37%,69% 44%,75% 52%,77% 62%,72% 73%,62% 81%,55% 85%,43% 85%,33% 79%,25% 71%,23% 63%,19% 65%,20% 60%,28% 55%,33% 44%,27% 45%,22% 49%,21% 42%,25% 35%,35% 31%,42% 34%,39% 26%,41% 22%);
+}
+.potion-use [aria-label=Antidote] {
+  clip-path:polygon(50% 9%,59% 16%,56% 23%,62% 25%,58% 30%,58% 36%,63% 41%,69% 38%,65% 35%,61% 35%,66% 30%,72% 30%,76% 35%,71% 36%,69% 45%,74% 41%,78% 46%,73% 48%,71% 53%,75% 61%,72% 70%,65% 78%,63% 85%,54% 88%,43% 88%,37% 84%,37% 79%,32% 72%,27% 74%,27% 65%,32% 51%,38% 46%,29% 46%,23% 49%,25% 41%,33% 37%,42% 40%,42% 29%,39% 25%,44% 22%,41% 16%);
+}
+.potion-use[data-used=true] {color:#c0a8d6}
+.potion-use[data-used=true] [role=img] {opacity:.65}
+.forest-card {position:relative}
 .hand .forest-card::after {position:absolute;inset:0}
 .dungeon .poison-status + .encounter {padding:1.4svh 0 1svh}
 .poison-status + .encounter .room-title {margin-bottom:2.8svh}

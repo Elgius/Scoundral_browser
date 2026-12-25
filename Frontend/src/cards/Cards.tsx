@@ -25,6 +25,7 @@ import { FLEE_LIMIT, weaponWarning } from "./combat"
 import { useEffect, useRef, useState } from 'react'
 import '@fontsource/jersey-10/latin-400.css'
 import { Icon } from './Icon'
+import { PoisonBurst, PoisonIndicator } from './PoisonIndicator'
 import { Mist } from './Mist'
 import './cards.css'
 import './guide.css'
@@ -33,11 +34,23 @@ import { attackPreview, cardBadge, guide } from './guide'
 
 import { tiltCard, resetTilt } from './tilt'
 
-import { cards, greenCards, greenRoomFace, roomFace } from './cardFaces'
+import { antidotes, cards, greenCards, greenRoomFace, roomFace } from './cardFaces'
 
 import { CardArt, type Card } from './CardArt'
 
-export default function Cards({ initial, enter, sound, setSound }: SoundSettings & { initial: Game, enter: (game: Game) => void }) {
+const potionIcons = {
+  Health: greenCards.find(card => card.id === 'hearts-5')!.style,
+  Antidote: antidotes[0].style,
+}
+
+function PotionUse({ kind, used }: { kind: keyof typeof potionIcons, used: boolean }) {
+  return <span className="potion-use" data-used={used} title={kind + (used ? ' used this room' : ' available this room')}>
+    <span role="img" aria-label={kind} style={potionIcons[kind]} />
+    {used ? 'Used' : '1/1'}
+  </span>
+}
+
+export default function Cards({ initial, enter, sound, setSound }: SoundSettings & { initial: Game, enter: (game: Game, fresh?: boolean) => void }) {
   const [record, setSnapshot] = useState(initial)
   const [replay, setReplay] = useState<Game>()
   const [stage, setStage] = useState<Game>()
@@ -75,6 +88,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   const [oracle, setOracle] = useState(initial.state.reveal)
   const inventory = useRef<HTMLDialogElement>(null)
   const animations = useAnimations()
+  const [burst, setBurst] = useState(0)
   const audio=useRef<AudioContext|null>(null)
   const board = useRef<HTMLElement>(null)
   const prompt = useRef<HTMLDialogElement>(null)
@@ -172,7 +186,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
     setPending(true)
     try {
       const next = await startGame(undefined, initial.playingDeck)
-      enter(next)
+      enter(next, true)
     } catch {
       locked.current = false
       setPending(false)
@@ -342,6 +356,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
       const next = result instanceof Promise ? await result : result
       if (!next || controller.signal.aborted) return
       function reveal() {
+        if (next?.poison && next.poison > poison && animate && motionEnabled()) setBurst(next.poison)
         if (next && next.round !== round) setOrder(next.room.map(c => c.id))
         setStage(undefined)
       }
@@ -398,7 +413,6 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   const healing = Math.max(0, projected - hp)
   const damage = Math.max(0, hp - projected)
   const poisonCost = poison ? idleHP ? `${idleHP} HP left` : 'Fatal' : ''
-  const venom = selected?.poison ?? 0
   const actionsLeft = actionLimit(game) - turn
   function attack(action: 'Strike' | 'Punch') {
     if (!tutorial && !replay && (action === 'Strike' ? strike : punch)?.hp === 0) {
@@ -413,6 +427,8 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
   return <main data-animations={animations} data-danger={light.danger} data-health={light.health} data-final={light.final} data-outcome={light.outcome}
     data-moving={moving} data-selection={selected?.monster ? 'monster' : selected?.suit} ref={board} className="dungeon" data-tutorial={tutorial} aria-busy={busy} onKeyDown={e=>{if(e.key==='Escape')clear()}}>
     <Mist/>
+    {animations && !over && burst > 0 && burst === poison &&
+      <PoisonBurst key={burst} damage={burst} onFinish={() => setBurst(0)}/>}
     <div className="atmosphere" aria-hidden="true" />
     {arriving && <JokerArrival />}
     {pending && tutorial && <div className="save-status" role="status">Saving…</div>}
@@ -481,9 +497,9 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
       <div className="flame"><Icon name="torch"/></div>
     </header>
     {green && !over && <div className="poison-status" role="status">
-      <strong data-active={!!poison}>{poison ? `☠ −${poison} HP/action` : 'No poison'}</strong>
-      <span data-used={drank}>Health {drank ? 'used' : '1/1'}</span>
-      <span data-used={!!drankAntidote}>Antidote {drankAntidote ? 'used' : '1/1'}</span>
+      <strong><PoisonIndicator damage={poison}/></strong>
+      <PotionUse kind="Health" used={drank}/>
+      <PotionUse kind="Antidote" used={!!drankAntidote}/>
     </div>}
     <section className="encounter" inert={busy}>
       {tutorial ? <div className="lesson" role="status">
@@ -500,7 +516,7 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
         const prediction = !over ? cardBadge(snapshot.state, c, preview === 'Punch' ? undefined : selected) : undefined
         const badge = stays && !(selected?.suit === 'diamonds' && c.monster) ? 'Stays' : prediction
         const lockedRank = c.monster && c.value > limit
-        return <button data-card={c.id} data-stays={stays} data-badge={badge} data-blocked={c.monster && c.value > limit} key={c.id} aria-label={c.name+', '+c.value+' of '+c.suit+(c.poison ? ', poison '+c.poison+' per action' : '')+(badge ? ', '+badge : '')} aria-pressed={selected?.id===c.id} data-guide={target === c.id} disabled={over}
+        return <button data-card={c.id} data-stays={stays} data-badge={badge} data-blocked={c.monster && c.value > limit} key={c.id} aria-label={c.name+', '+c.value+' of '+c.suit+(badge ? ', '+badge : '')} aria-pressed={selected?.id===c.id} data-guide={target === c.id} disabled={over}
         onPointerEnter={tiltCard} onPointerMove={tiltCard}
         onPointerLeave={resetTilt} onPointerCancel={resetTilt}
         onClick={()=>{ping();setPreview(undefined);select(selected?.id===c.id?undefined:c)}}><CardArt card={c}/>
@@ -516,9 +532,6 @@ export default function Cards({ initial, enter, sound, setSound }: SoundSettings
               : selected.suit === 'diamonds' ? ` · Blocks ${selected.value} damage`
               : antidote ? drankAntidote ? ' · Already used this room' : poison ? ' · Clears poison immediately' : ' · No poison to cure'
               : drank ? ' · Already drank this room' : ` · HP ${hp} → ${drinkHP}`}
-            {venom > 0 && <small className="venom-note">{venom <= poison ? 'Current poison stays' :
-              strike && weapon >= selected.value ? `Strike blocks poison · Bare hands inflict ☠ ${venom}` :
-              `Poison −${venom} HP per action starting next turn`}</small>}
           </div>
           <div className="choices">
             {selected.monster && punch ? <>

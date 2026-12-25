@@ -7,6 +7,7 @@ import { activeGame, GameError, loadGame, startGame, type Game } from './api'
 import type { PlayingDeck } from './cards/engine'
 import { DeckPicker } from './cards/DeckPicker'
 import Cards from './cards/Cards'
+import { PoisonIntro } from './cards/PoisonIntro'
 import { JokerIntro } from './cards/JokerIntro'
 import { TutorialButton } from './cards/TutorialButton'
 import { Rules } from './cards/Rules'
@@ -27,6 +28,7 @@ function GameApp() {
   const [sound, setSound] = useState(true)
   const roomId = location.pathname === '/tutorial' ? 'tutorial' : /^\/play\/room:([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)?.[1]
   const [game, setGame] = useState<Game>()
+  const [showPoison, setShowPoison] = useState(false)
   const [enteredRoom, setEnteredRoom] = useState<string>()
   const [existing, setExisting] = useState<Game>()
   const [checking, setChecking] = useState(true)
@@ -60,7 +62,8 @@ function GameApp() {
     }
   }, [roomId, game])
 
-  function enter(next: Game) {
+  function enter(next: Game, fresh = false) {
+    setShowPoison(fresh && next.playingDeck === 'green' && next.state.actions === 0)
     const origin = next.tutorial && game && !game.tutorial ? '?room=' + encodeURIComponent(game.roomId) : ''
     history.pushState(null, '', next.path + origin)
     setGame(next)
@@ -83,7 +86,7 @@ function GameApp() {
     setError('')
     try {
       const next = await startGame(existing?.roomId, deck)
-      enter(next)
+      enter(next, true)
     } catch {
       confirmNew.current?.close()
       setBusy(false)
@@ -92,6 +95,7 @@ function GameApp() {
   }
 
   if (game && !game.tutorial && game.status === 'ACTIVE' && enteredRoom !== game.roomId) {
+    if (showPoison) return <PoisonIntro onContinue={() => setShowPoison(false)} />
     return <JokerIntro onContinue={() => setEnteredRoom(game.roomId)} />
   }
   if (game) return <Cards sound={sound} setSound={setSound} key={game.roomId} initial={game} enter={enter} />

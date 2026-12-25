@@ -22,7 +22,9 @@ export function guide(state: Board) {
     return { text: 'Drink an antidote to clear poison before it deals damage.' }
   }
   if (state.poison && hp <= state.poison) return { text: 'Poison is lethal this turn. Heal or cure it before taking another action.' }
-  if (!state.shopping && escapes && remainingCards && !canFinishRoom({ ...state, deck: [] })) {
+  // Flee hints must not give away a monster’s hidden poison.
+  const visibleRoom = room.map(card => card.poison ? { ...card, poison: undefined } : card)
+  if (!state.shopping && escapes && remainingCards && !canFinishRoom({ ...state, room: visibleRoom, deck: [] })) {
     if (bag.some(c => c.effect === 'TRICKSTER' || c.effect === 'IMPOSTOR'
       || (c.effect === 'BLACKSMITH' && limit !== null)
       || (c.effect === 'MIRROR_MAGE' && room.filter(card => card.monster).length > 1))) {

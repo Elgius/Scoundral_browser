@@ -7,6 +7,7 @@ import { abilities, jokerCatalog, type Effect } from './economy'
 import { actionLimit, resolve, type Card, type GameState, type Move, type PlayingDeck } from './engine'
 import { jokerFace } from './jokerFace'
 import { Icon } from './Icon'
+import { PoisonBurst, PoisonIndicator } from './PoisonIndicator'
 import { Mist } from './Mist'
 import { useAnimations } from './preferences'
 import './jokerTest.css'
@@ -72,6 +73,7 @@ type Selection = { effect: Effect, mode: 'choose' | 'now' | 'bag', first?: strin
 
 export default function JokerTest() {
   const animations = useAnimations()
+  const [burst, setBurst] = useState(0)
   const picker = useRef<HTMLDialogElement>(null)
   const [deck, setDeck] = useState<PlayingDeck>('original')
   const face = deck === 'green' ? greenRoomFace : roomFace
@@ -89,6 +91,7 @@ export default function JokerTest() {
 
   function reset(name = scenario, next = deal) {
     setScenario(name)
+    setBurst(0)
     setDeal(next)
     setGame(next)
     setSlots(next.room)
@@ -106,6 +109,7 @@ export default function JokerTest() {
     }
     // The playground offers the entire catalog between moves instead of scheduled visits.
     const next = { ...result.state, shopping: false, offers: [] }
+    if (animations && next.poison && next.poison > (game.poison ?? 0)) setBurst(next.poison)
     setGame(next)
     const { type, payload } = result.events[0]
     if (next.round !== game.round) setSlots(next.room)
@@ -136,6 +140,8 @@ export default function JokerTest() {
 
   return <main className="dungeon joker-test" data-animations={animations}>
     <Mist />
+    {animations && !finished && burst > 0 && burst === game.poison &&
+      <PoisonBurst key={burst} damage={burst} onFinish={() => setBurst(0)}/>}
     <nav><a href="/">Main menu</a>
       <button aria-haspopup="dialog" onClick={() => picker.current?.showModal()}>
         Deck · {deck === 'green' ? 'Green Series' : 'Original'} ▾
@@ -154,7 +160,7 @@ export default function JokerTest() {
     <h1>Joker Test</h1>
     <div className="test-stats">
       <span><Icon name="heart" /> {game.hp}/20 HP</span>
-      {deck === 'green' && <span>{game.poison ? `☠ −${game.poison} HP/action` : 'No poison'}</span>}
+      {deck === 'green' && !finished && <span role="status"><PoisonIndicator damage={game.poison ?? 0}/></span>}
       <span>Block {game.weapon}</span><span>Strike ≤ {game.limit ?? '∞'}</span>
       <span>Actions {game.turn}/{actionLimit(game)}</span>
       <span>Deck {game.deck.length}</span><span>Room {game.round}</span>
