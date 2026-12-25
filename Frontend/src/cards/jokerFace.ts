@@ -1,4 +1,4 @@
-import reaper from '../../art/jokers/reaper.webp'
+import reaper from '../../art/jokers/variants/reaper.webp'
 import weapons from '../../art/jokers/weapons-dark.webp'
 import potions from '../../art/jokers/potions-dark.webp'
 import type { Offer } from '../api'
